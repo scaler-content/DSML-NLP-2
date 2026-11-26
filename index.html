@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Natural Language Processing 2 post read</title>
+<meta name="description" content="Decoding language structure: POS tagging, chunking, NER and TF-IDF vectorization">
+<style>
+:root{
+  --paper:#EDEFF2; --paper-2:#F8F9FA; --sand:#DDE0E4; --sand-2:#B8BDC4;
+  --ink:#1B1E23; --ink-2:#484E57; --forest:#A3161F; --deep:#5C0E15; --moss:#B3202A; --sage:#C4C9CF; --mint:#F2DADB; --amber:#2F343B;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"URW Palladio L","Book Antiqua",Georgia,serif;
+  --sans:"Avenir Next","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --rail:230px; --wide:1000px; --prose:700px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--serif);font-size:18px;line-height:1.68;-webkit-font-smoothing:antialiased}
+a{color:var(--forest)}
+:focus-visible{outline:3px solid var(--moss);outline-offset:2px;border-radius:3px}
+h1,h2,h3,h4{font-family:var(--serif);line-height:1.12;margin:0;color:var(--deep);letter-spacing:-.01em}
+p{margin:0 0 1em}
+code,kbd,pre{font-family:var(--mono)}
+code{font-size:.86em;background:var(--sand);padding:.08em .38em;border-radius:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:-999px;top:8px;background:var(--forest);color:var(--paper);padding:8px 14px;z-index:99;border-radius:4px}
+.skip:focus{left:8px}
+
+/* ---------- hero ---------- */
+.hero{background:var(--deep);color:var(--paper);padding:clamp(40px,7vw,88px) 24px clamp(40px,6vw,72px)}
+.hero-in{max-width:1180px;margin:0 auto}
+.hero h1{color:var(--paper);font-size:clamp(2.4rem,6vw,4.7rem);font-weight:700;line-height:1;max-width:17ch;letter-spacing:-.025em}
+.hero .sub{font-size:clamp(1.15rem,2.2vw,1.55rem);color:var(--sage);margin:22px 0 0;max-width:34ch;line-height:1.3}
+.hero .lead{max-width:60ch;margin:26px 0 0;color:#E6E8EB;font-size:1.05rem}
+.strip-wrap{margin-top:44px;border-top:1px solid #B3202A;padding-top:22px}
+.strip-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px;font-family:var(--sans);font-size:.9rem;color:var(--sage)}
+.seg{display:inline-flex;border:1.5px solid var(--sage);border-radius:6px;overflow:hidden}
+.seg button{font:600 .9rem var(--sans);background:transparent;color:var(--paper);border:0;padding:8px 14px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--paper);color:var(--deep)}
+.seg button+button{border-left:1.5px solid var(--sage)}
+.strip{display:flex;flex-wrap:wrap;gap:8px;min-height:110px;align-content:flex-start}
+.strip .tile{font-size:clamp(1rem,2.1vw,1.45rem);padding:7px 13px}
+.strip-note{font-family:var(--sans);font-size:.92rem;color:#D5D9DE;margin:14px 0 0;max-width:62ch;min-height:3em}
+
+/* tiles = typeset slugs */
+.tile{display:inline-block;font-family:var(--mono);font-size:.92rem;line-height:1.25;padding:3px 9px;background:var(--paper-2);color:var(--ink);border:1px solid var(--forest);border-radius:3px;box-shadow:0 2px 0 var(--sand-2);white-space:pre-wrap;word-break:break-word}
+.tile.changed{background:var(--forest);color:var(--paper);border-color:var(--forest);box-shadow:0 2px 0 var(--deep)}
+.tile.gone{background:var(--sand);color:#4A5058;border-style:dashed;border-color:var(--ink-2);text-decoration:line-through;box-shadow:none}
+.tile.punct{background:transparent;box-shadow:none}
+.tile.keep{background:var(--mint)}
+.tile.warn{border-color:var(--amber);color:var(--amber);background:#D2D6DB}
+.hero .tile{border-color:var(--sage);box-shadow:0 2px 0 #3A0709}
+.hero .tile.punct{color:var(--sage);border-color:var(--moss)}
+.hero .tile.gone{background:#7A1A22;color:#D5D9DE;border-color:var(--sage)}
+.hero .tile.changed{background:var(--sage);color:var(--deep);border-color:var(--sage)}
+.enter{animation:drop .42s cubic-bezier(.2,.8,.3,1) both}
+@keyframes drop{from{opacity:0;transform:translateY(-10px) rotate(-1.2deg)}to{opacity:1;transform:none}}
+
+/* ---------- layout ---------- */
+.shell{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);max-width:1320px;margin:0 auto;gap:0 40px;padding:0 24px}
+.rail{position:sticky;top:0;align-self:start;height:100vh;padding:34px 0;overflow:auto;font-family:var(--sans)}
+.rail h2{font:700 .95rem var(--sans);color:var(--deep);margin-bottom:12px;letter-spacing:0}
+.rail ol{list-style:none;margin:0;padding:0;counter-reset:s}
+.rail li{counter-increment:s}
+.rail a{display:flex;gap:10px;padding:7px 10px;margin-left:-10px;border-radius:5px;font-size:.88rem;line-height:1.3;text-decoration:none;color:var(--ink-2)}
+.rail a::before{content:counter(s);font-weight:700;min-width:1.2em;color:var(--moss)}
+.rail a:hover{background:var(--sand)}
+.rail a[aria-current="true"]{background:var(--forest);color:var(--paper)}
+.rail a[aria-current="true"]::before{color:var(--sage)}
+.prog{height:4px;background:var(--sand);border-radius:2px;margin:18px 0 0;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--moss)}
+.mtoc{display:none;font-family:var(--sans);background:var(--sand);padding:10px 24px;position:sticky;top:0;z-index:20;border-bottom:1px solid var(--sand-2)}
+.mtoc summary{font-weight:700;cursor:pointer;color:var(--deep)}
+.mtoc ol{margin:10px 0 4px;padding-left:1.3em;font-size:.95rem}
+main{min-width:0;padding-bottom:60px}
+section.s{padding:64px 0 8px}
+section.s+section.s{border-top:1px solid var(--sand-2)}
+.s-head{display:grid;grid-template-columns:auto 1fr;gap:6px 22px;align-items:baseline;max-width:var(--prose);margin-bottom:26px}
+.s-head .n{font:700 clamp(2.6rem,6vw,4.4rem)/1 var(--serif);color:#9DA3AB}
+.s-head h2{font-size:clamp(1.8rem,3.6vw,2.7rem)}
+.s-head p{grid-column:2;margin:6px 0 0;color:var(--ink-2);font-size:1.05rem}
+.prose{max-width:var(--prose)}
+.prose h3{font-size:1.4rem;margin:2em 0 .5em}
+.prose ul,.prose ol{padding-left:1.2em}
+.prose li{margin:.35em 0}
+.wide{max-width:var(--wide)}
+.ui{font-family:var(--sans)}
+
+/* outcomes */
+.outcomes{max-width:var(--prose);margin:0 0 6px;padding:0;list-style:none;counter-reset:o}
+.outcomes li{counter-increment:o;display:grid;grid-template-columns:2.2rem 1fr;gap:4px 8px;padding:12px 0;border-top:1px solid var(--sand-2)}
+.outcomes li::before{content:counter(o);font:700 1.2rem var(--serif);color:var(--moss)}
+.pre-s{padding-top:44px}
+
+/* callouts */
+.call{max-width:var(--prose);border-left:5px solid var(--forest);background:var(--mint);padding:16px 20px;margin:26px 0;border-radius:0 8px 8px 0}
+.call p:last-child{margin-bottom:0}
+.call strong.t{display:block;font-family:var(--sans);font-size:.95rem;margin-bottom:4px;color:var(--deep)}
+.call.warn{border-color:var(--amber);background:#D2D6DB}
+.call.warn strong.t{color:var(--amber)}
+.call.big{background:var(--forest);color:var(--paper);border-color:var(--sage);font-size:1.3rem;line-height:1.4}
+.call.big strong.t{color:var(--sage)}
+.fig{max-width:520px;margin:22px 0}
+.fig img{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--sand-2)}
+
+/* labs */
+.lab{background:var(--sand);border:1px solid var(--sand-2);border-radius:12px;margin:30px 0;max-width:var(--wide);overflow:hidden}
+.lab>header{background:var(--forest);color:var(--paper);padding:12px 20px;font-family:var(--sans);display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.lab>header b{font-size:1rem}
+.lab>header span{font-size:.88rem;color:#F2D6D8}
+.lab .body{padding:20px}
+.lab label.f{display:block;font:600 .88rem var(--sans);margin-bottom:6px;color:var(--deep)}
+.lab textarea,.lab input[type=text]{width:100%;font:1rem/1.45 var(--mono);padding:10px 12px;border:1.5px solid var(--forest);border-radius:6px;background:var(--paper-2);color:var(--ink);resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.chip{font:600 .84rem var(--sans);padding:6px 12px;border-radius:999px;border:1.5px solid var(--forest);background:var(--paper-2);color:var(--forest);cursor:pointer}
+.chip:hover{background:var(--mint)}
+.chip[aria-pressed="true"]{background:var(--forest);color:var(--paper)}
+.opts{display:flex;flex-wrap:wrap;gap:8px 20px;margin:16px 0 4px;font-family:var(--sans);font-size:.92rem}
+.opts label{display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+.opts input{width:18px;height:18px;accent-color:var(--forest)}
+.opts fieldset{border:0;padding:0;margin:0;display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center}
+.opts legend{font-weight:700;color:var(--deep);padding:0;margin-right:6px;float:left}
+.steps{margin:18px 0 0;display:grid;gap:0;border:1px solid var(--sand-2);border-radius:8px;overflow:hidden;background:var(--paper-2)}
+.step{display:grid;grid-template-columns:210px 1fr;gap:4px 16px;padding:10px 14px;border-top:1px solid var(--sand)}
+.step:first-child{border-top:0}
+.step .k{font:600 .86rem var(--sans);color:var(--ink-2)}
+.step .k small{display:block;font-weight:400;color:var(--moss)}
+.step .v{font-family:var(--mono);font-size:.92rem;word-break:break-word;white-space:pre-wrap}
+.step.off .v{color:#5A6068;font-style:italic;font-family:var(--sans)}
+.step.chg .k::after{content:" changed";font-weight:700;color:var(--forest)}
+.out{margin-top:16px;padding:14px 16px;background:var(--paper-2);border-radius:8px;border:1.5px solid var(--forest)}
+.out h4{font:700 .95rem var(--sans);margin-bottom:8px}
+.out .tiles{display:flex;flex-wrap:wrap;gap:7px}
+.empty{font:italic .95rem var(--sans);color:var(--ink-2)}
+.sig{margin:16px 0 0;display:grid;gap:8px}
+.sig div{display:flex;gap:10px;align-items:flex-start;font:.92rem/1.4 var(--sans);padding:9px 12px;border-radius:7px;background:var(--paper-2);border:1px solid var(--sand-2)}
+.sig .ic{font-weight:800;min-width:1.4em;text-align:center}
+.sig .ok .ic{color:var(--moss)}
+.sig .bad{background:#D2D6DB;border-color:var(--amber)}
+.sig .bad .ic{color:var(--amber)}
+.tbl{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:.92rem;background:var(--paper-2)}
+.tbl th,.tbl td{border:1px solid var(--sand-2);padding:8px 12px;text-align:left;vertical-align:top}
+.tbl th{background:var(--forest);color:var(--paper);font-weight:600}
+.tbl tbody th{background:var(--mint);color:var(--deep)}
+.tbl td.m,.tbl code{font-family:var(--mono)}
+.tw{overflow-x:auto;max-width:var(--wide);margin:22px 0;border-radius:8px}
+.tw .tbl{min-width:560px}
+.mini{font:.88rem/1.45 var(--sans);color:var(--ink-2);margin-top:12px}
+
+/* stepper */
+.stepper{max-width:var(--wide);margin:30px 0;border:1px solid var(--sand-2);border-radius:12px;overflow:hidden;background:var(--paper-2)}
+.stepper .rail6{display:grid;grid-template-columns:repeat(6,1fr);background:var(--sand);border-bottom:1px solid var(--sand-2)}
+.stepper .rail6 button{font:600 .88rem var(--sans);padding:14px 6px;border:0;border-right:1px solid var(--sand-2);background:transparent;color:var(--ink-2);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}
+.stepper .rail6 button:last-child{border-right:0}
+.stepper .rail6 button b{font:700 1.2rem var(--serif);color:var(--moss)}
+.stepper .rail6 button[aria-selected="true"]{background:var(--forest);color:var(--paper)}
+.stepper .rail6 button[aria-selected="true"] b{color:var(--sage)}
+.stepper .pane{padding:22px 24px}
+.stepper .pane h3{font-size:1.5rem;margin-bottom:6px}
+.stepper .ba{display:grid;gap:12px;margin-top:16px}
+.stepper .ba .row{display:grid;grid-template-columns:70px 1fr;gap:12px;align-items:start}
+.stepper .ba .lbl{font:700 .85rem var(--sans);color:var(--moss);padding-top:4px}
+.stepper .tiles{display:flex;flex-wrap:wrap;gap:6px}
+.stepper .note{font:.92rem/1.45 var(--sans);color:var(--ink-2);margin-top:16px;padding-top:12px;border-top:1px dashed var(--sand-2)}
+.stepper .nav{display:flex;justify-content:space-between;padding:0 24px 20px}
+.btn{font:700 .9rem var(--sans);background:var(--forest);color:var(--paper);border:0;border-radius:6px;padding:9px 16px;cursor:pointer}
+.btn:hover{background:var(--moss)}
+.btn.ghost{background:transparent;color:var(--forest);border:1.5px solid var(--forest)}
+.btn.ghost:hover{background:var(--mint)}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+
+/* inbox annotate */
+.inbox{display:grid;gap:14px;max-width:var(--wide);margin:26px 0}
+.msg{background:var(--paper-2);border:1px solid var(--sand-2);border-radius:10px;padding:14px 18px;font-size:1.12rem;line-height:1.9}
+.msg .who{display:block;font:600 .8rem var(--sans);color:var(--moss);line-height:1.2;margin-bottom:2px}
+.hl{font:inherit;color:inherit;background:var(--mint);border:0;border-bottom:3px solid var(--forest);padding:0 2px;cursor:pointer;border-radius:2px}
+.hl.noise{background:var(--sand);border-bottom:3px dotted var(--ink-2)}
+.hl[aria-expanded="true"]{background:var(--forest);color:var(--paper);border-bottom-color:var(--forest)}
+.hl:hover{filter:brightness(.96)}
+.hl.dim{opacity:.28}
+.detail{max-width:var(--wide);min-height:92px;border:1.5px solid var(--forest);border-radius:10px;padding:14px 18px;background:var(--paper-2);font-family:var(--sans);font-size:.95rem}
+.detail b{font-family:var(--serif);font-size:1.1rem;display:block;margin-bottom:2px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;font:.88rem var(--sans);margin:6px 0 0;align-items:center}
+.legend .hl{cursor:default;padding:1px 8px}
+
+/* nltk vs spacy */
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:var(--wide);margin:26px 0}
+.vs .col{border:1.5px solid var(--forest);border-radius:12px;padding:18px;background:var(--paper-2)}
+.vs h3{font-size:1.25rem}
+.vs .sub{font:.88rem var(--sans);color:var(--ink-2);margin:2px 0 14px}
+.toolrow{display:flex;flex-wrap:wrap;gap:8px}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.flow .arr{font-weight:800;color:var(--moss)}
+.flow .box{font:600 .85rem var(--mono);padding:6px 10px;border-radius:5px;background:var(--forest);color:var(--paper)}
+.attrs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+
+/* code */
+details.code{max-width:var(--wide);margin:18px 0;border:1px solid var(--sand-2);border-radius:10px;background:var(--paper-2);overflow:hidden}
+details.code>summary{font:700 .92rem var(--sans);padding:11px 16px;cursor:pointer;background:var(--sand);color:var(--deep)}
+details.code pre{margin:0;padding:16px;overflow:auto;font-size:.84rem;line-height:1.55;background:var(--deep);color:#ECEEF0}
+details.code .res{padding:12px 16px;border-top:1px solid var(--sand-2);font:.84rem/1.5 var(--mono);background:var(--mint);white-space:pre-wrap;overflow:auto}
+details.code .res b{font:700 .85rem var(--sans);display:block;margin-bottom:4px}
+.tabs{max-width:var(--wide);margin:26px 0;border:1px solid var(--sand-2);border-radius:12px;overflow:hidden;background:var(--paper-2)}
+.tabs [role=tablist]{display:flex;flex-wrap:wrap;background:var(--sand);border-bottom:1px solid var(--sand-2)}
+.tabs [role=tab]{font:700 .92rem var(--sans);padding:12px 20px;border:0;background:transparent;color:var(--ink-2);cursor:pointer;border-right:1px solid var(--sand-2)}
+.tabs [role=tab][aria-selected="true"]{background:var(--forest);color:var(--paper)}
+.tabs [role=tabpanel]{padding:20px 22px}
+.tabs [role=tabpanel] pre{margin:12px 0 0;padding:14px;border-radius:8px;overflow:auto;font-size:.84rem;line-height:1.55;background:var(--deep);color:#ECEEF0}
+.tabs [role=tabpanel] .res{margin-top:10px;padding:10px 14px;background:var(--mint);border-radius:8px;font:.84rem/1.5 var(--mono);white-space:pre-wrap}
+
+/* quiz */
+.quiz{max-width:var(--prose);margin:34px 0;border:2px solid var(--forest);border-radius:12px;background:var(--paper-2);overflow:hidden}
+.quiz .qh{background:var(--forest);color:var(--paper);font:700 .92rem var(--sans);padding:9px 18px}
+.quiz .qb{padding:18px 20px}
+.quiz .q{font-size:1.1rem;margin:0 0 14px}
+.quiz .opt{display:flex;gap:12px;width:100%;text-align:left;font:1rem/1.4 var(--serif);padding:11px 14px;margin:0 0 8px;border:1.5px solid var(--sage);background:var(--paper);border-radius:8px;cursor:pointer;color:var(--ink)}
+.quiz .opt:hover:not([disabled]){background:var(--mint);border-color:var(--forest)}
+.quiz .opt .mk{font:700 .95rem var(--sans);min-width:1.5em;color:var(--moss)}
+.quiz .opt.right{background:var(--mint);border:2px solid var(--forest)}
+.quiz .opt.wrong{background:#D2D6DB;border:2px solid var(--amber)}
+.quiz .opt[disabled]{cursor:default}
+.quiz .fb{margin-top:12px;font-size:1rem;display:none}
+.quiz .fb.show{display:block}
+.quiz .fb b{font-family:var(--sans)}
+
+/* accordion */
+.acc{max-width:var(--prose);margin:20px 0}
+.acc details{border:1px solid var(--sand-2);border-radius:10px;background:var(--paper-2);margin-bottom:10px;overflow:hidden}
+.acc summary{font:700 1.05rem var(--serif);padding:14px 18px;cursor:pointer;color:var(--deep)}
+.acc details[open] summary{background:var(--mint);border-bottom:1px solid var(--sand-2)}
+.acc .ans{padding:14px 18px}
+.acc .ans p:last-child{margin-bottom:0}
+.acc .why{font:.92rem var(--sans);color:var(--ink-2);border-top:1px dashed var(--sand-2);padding-top:10px;margin-top:10px}
+
+/* task lens */
+.lens{max-width:var(--wide);margin:26px 0;border:1px solid var(--sand-2);border-radius:12px;overflow:hidden;background:var(--paper-2)}
+.lens .pane{padding:20px 24px}
+.lens h3{font-size:1.3rem;margin-bottom:6px}
+.keepdrop{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.keepdrop>div{border-radius:8px;padding:12px 14px;font:.92rem/1.45 var(--sans)}
+.keepdrop .k{background:var(--mint);border:1px solid var(--forest)}
+.keepdrop .d{background:var(--sand);border:1px dashed var(--ink-2)}
+.keepdrop b{display:block;margin-bottom:4px}
+.keepdrop ul{margin:0;padding-left:1.1em}
+.copy{margin-top:8px}
+pre.prompt{white-space:pre-wrap;font:.9rem/1.55 var(--mono);background:var(--paper-2);border:1px solid var(--sand-2);border-left:5px solid var(--forest);border-radius:0 8px 8px 0;padding:14px 16px;max-width:var(--prose);margin:14px 0 8px}
+.check{list-style:none;padding:0;margin:12px 0;max-width:var(--prose);font-family:var(--sans)}
+.check li{margin:8px 0}
+.check label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.check input{width:19px;height:19px;margin-top:2px;accent-color:var(--forest)}
+.check input:checked+span{text-decoration:line-through;color:var(--ink-2)}
+
+/* wrap */
+.can{max-width:var(--prose);list-style:none;padding:0;font-family:var(--sans)}
+.can li{padding:11px 0 11px 34px;border-top:1px solid var(--sand-2);position:relative}
+.can li::before{content:"✓";position:absolute;left:4px;top:10px;font-weight:800;color:var(--moss)}
+.next{max-width:var(--wide);background:var(--deep);color:var(--paper);border-radius:14px;padding:28px 30px;margin:34px 0}
+.next h3{color:var(--paper);font-size:1.6rem}
+.next p{color:#E6E8EB}
+.next .q{font-style:italic;font-size:1.15rem;color:var(--paper);border-left:4px solid var(--sage);padding-left:16px;margin:16px 0}
+.next .tiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.next .tile{border-color:var(--sage)}
+
+footer.site{background:var(--deep);color:var(--paper);padding:34px 24px;margin-top:40px}
+footer.site .in{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;font-family:var(--sans)}
+footer.site b{font:700 1.2rem var(--serif)}
+footer.site span{color:var(--sage);font-size:.9rem}
+
+@media (max-width:1100px){
+  .shell{display:block;padding:0 20px}
+  .rail{display:none}
+  .mtoc{display:block}
+}
+@media (max-width:760px){
+  body{font-size:17px}
+  .vs,.keepdrop{grid-template-columns:1fr}
+  .step{grid-template-columns:1fr}
+  .stepper .rail6{grid-template-columns:repeat(6,minmax(84px,1fr));overflow-x:auto}
+  .stepper .rail6 button{font-size:.78rem;padding:10px 4px}
+  .stepper .ba .row{grid-template-columns:1fr;gap:2px}
+  .s-head{grid-template-columns:1fr}
+  .s-head p{grid-column:1}
+  .s-head .n{font-size:2.4rem}
+  .lab .body,.stepper .pane{padding:16px}
+}
+
+.lens [role=tabpanel].pane{padding:20px 24px}
+
+/* ---------- session 2 additions ---------- */
+.ann{display:flex;flex-wrap:wrap;gap:18px 6px;align-items:flex-end;padding:4px 0}
+.acol{display:flex;flex-direction:column;align-items:center;gap:6px}
+.acol .lbl{font:700 .72rem var(--sans);min-height:1.2em;color:var(--moss);white-space:nowrap}
+.hero .acol .lbl{color:var(--sage)}
+.grp{display:inline-flex;flex-direction:column;border-bottom:4px solid var(--forest);padding-bottom:5px;margin:0 3px}
+.hero .grp{border-color:var(--sage)}
+.grp .in{display:flex;gap:6px;align-items:flex-end}
+.grp .cap{font:700 .74rem var(--sans);text-align:center;color:var(--forest);margin-top:6px}
+.hero .grp .cap{color:var(--sage)}
+.grp.ent{border-bottom-style:double;border-bottom-width:6px}
+.tile.head{background:var(--forest);color:var(--paper);border-color:var(--forest)}
+.tile.sel{outline:3px solid var(--deep);outline-offset:2px}
+button.tile{cursor:pointer;font-family:var(--mono)}
+button.tile.dim,.dim{opacity:.3}
+.pos-btn{border:0;background:none;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px}
+.dattr{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.dattr div{background:var(--paper);border:1px solid var(--sand-2);border-radius:6px;padding:8px 10px;font:.86rem/1.3 var(--sans)}
+.dattr b{display:block;font:700 .76rem var(--sans);color:var(--moss);margin-bottom:2px}
+.dattr span{font-family:var(--mono);word-break:break-word}
+.dattr small{display:block;color:var(--ink-2);font-size:.76rem;margin-top:2px}
+.depwrap{overflow-x:auto;background:var(--paper-2);border:1px solid var(--sand-2);border-radius:8px;padding:6px}
+.depwrap svg{display:block;margin:0 auto}
+.depwrap text{font-family:var(--mono)}
+.dg{cursor:pointer}
+.dg:focus-visible{outline:none}
+.dg:focus-visible .tw{stroke:var(--deep);stroke-width:3}
+.tw{fill:var(--paper);stroke:var(--forest);stroke-width:1.3}
+.dg.sel .tw{fill:var(--forest)}
+.dg.sel .tt{fill:var(--paper)}
+.tt{fill:var(--ink);font-size:15px}
+.pl{fill:var(--moss);font:700 11px var(--sans)}
+.arc{fill:none;stroke:var(--ink-2);stroke-width:1.6}
+.arc.hi{stroke:var(--forest);stroke-width:3}
+.arc.lo{opacity:.25}
+.al{fill:var(--ink);font:700 11px var(--sans);paint-order:stroke;stroke:var(--paper-2);stroke-width:4px}
+.al.hi{fill:var(--forest)}
+.ah{fill:var(--ink-2)}
+.ah.hi{fill:var(--forest)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:var(--wide);margin:24px 0}
+.cmp>div{border:1.5px solid var(--forest);border-radius:12px;padding:16px;background:var(--paper-2)}
+.cmp h4{font:700 1rem var(--sans);margin-bottom:8px;color:var(--deep)}
+.nest{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:flex-start;border:2px solid var(--forest);border-radius:8px;padding:18px 8px 8px;position:relative;font-family:var(--mono);font-size:.9rem}
+.nest>b,.nest .nest>b{position:absolute;top:2px;left:8px;font:700 .68rem var(--sans);color:var(--forest)}
+.nest .nest{border-color:var(--moss);background:var(--mint)}
+.nest .nest .nest{background:var(--paper)}
+.mat{overflow:auto;max-height:480px;border:1px solid var(--sand-2);border-radius:8px;background:var(--paper-2)}
+.mat table{border-collapse:separate;border-spacing:0;font:.82rem var(--sans);width:max-content;min-width:100%}
+.mat th,.mat td{padding:0;border-bottom:1px solid var(--sand);border-right:1px solid var(--sand);text-align:center}
+.mat thead th{position:sticky;top:0;background:var(--forest);color:var(--paper);padding:7px 8px;z-index:2;font-family:var(--mono);font-weight:600}
+.mat tbody th{position:sticky;left:0;background:var(--sand);padding:7px 10px;text-align:left;z-index:1;font:700 .8rem var(--sans);color:var(--deep);white-space:nowrap}
+.mat thead th:first-child{left:0;z-index:3}
+.mat td button{display:block;width:100%;min-width:52px;border:0;background:transparent;padding:8px 6px;font:.8rem var(--mono);color:var(--ink);cursor:pointer}
+.mat td button:hover{outline:2px solid var(--forest);outline-offset:-2px}
+.mat td button[aria-pressed="true"]{outline:3px solid var(--deep);outline-offset:-3px;font-weight:700}
+.mat td.z button{color:#8A9099}
+.bars{display:grid;gap:6px;margin-top:8px}
+.bar{display:grid;grid-template-columns:110px 1fr 108px;gap:10px;align-items:center;font:.84rem var(--sans)}
+.bar .t{font-family:var(--mono);text-align:right}
+.bar .tr{background:var(--sand);height:16px;border-radius:3px;overflow:hidden}
+.bar .tr i{display:block;height:100%;background:var(--forest)}
+.bar .n{color:var(--ink-2)}
+.explain{margin-top:14px;padding:14px 16px;background:var(--paper-2);border:1.5px solid var(--forest);border-radius:8px;font:.92rem/1.55 var(--sans)}
+.explain code{font-size:.86rem}
+.explain .eq{font-family:var(--mono);font-size:.88rem;display:block;margin:4px 0;padding:6px 10px;background:var(--sand);border-radius:5px;overflow-x:auto}
+.formula{max-width:var(--prose);margin:18px 0;padding:16px 20px;background:var(--paper-2);border:1px solid var(--sand-2);border-left:5px solid var(--forest);border-radius:0 8px 8px 0;font-size:1.1rem}
+.formula i{font-style:italic}
+.cloud{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;justify-content:center;padding:22px 14px;background:var(--paper-2);border:1px solid var(--sand-2);border-radius:8px;min-height:120px}
+.cloud span{line-height:1.05;font-family:var(--serif);font-weight:700}
+.cloud-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cloud-pair h4{font:700 .92rem var(--sans);margin-bottom:6px}
+.cloud-pair .src{font:italic 1rem var(--serif);margin:0 0 8px}
+.flow6{max-width:var(--prose);list-style:none;margin:0;padding:0;counter-reset:f}
+.flow6 li{counter-increment:f;display:grid;grid-template-columns:2.4rem 1fr;gap:2px 10px;padding:12px 0;border-top:1px solid var(--sand-2)}
+.flow6 li::before{content:counter(f);grid-row:span 2;font:700 1.5rem var(--serif);color:var(--forest)}
+.flow6 b{font-family:var(--sans)}
+.flow6 span{color:var(--ink-2);font-family:var(--sans);font-size:.95rem}
+.reveal{margin:10px 0 0}
+.reveal .rv{margin-top:14px;display:none}
+.reveal .rv.show{display:block}
+.tbl td.c{text-align:center}
+@media (max-width:760px){.cmp,.cloud-pair{grid-template-columns:1fr}.bar{grid-template-columns:84px 1fr 80px}}
+.lab .seg,.lens .seg{border-color:var(--forest)}
+.lab .seg button{color:var(--forest)}
+.lab .seg button[aria-pressed="true"]{background:var(--forest);color:var(--paper)}
+.lab .seg button+button{border-left-color:var(--forest)}
+.hero .chip{border-color:var(--sage);background:transparent;color:var(--paper);text-align:left}
+.hero .chip:hover{background:#7A1A22}
+.hero .chip[aria-pressed="true"]{background:var(--paper);color:var(--deep)}
+.hero .tile.head{background:var(--sage);color:var(--deep);border-color:var(--sage)}
+.hero .acol .tile,.hero .grp .tile{font-size:clamp(.95rem,1.8vw,1.25rem);padding:6px 11px}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hero" id="top">
+  <div class="hero-in">
+    <h1>Natural Language Processing 2 post read</h1>
+    <p class="sub">Decoding language structure: POS tagging, chunking, NER and TF-IDF vectorization</p>
+    <p class="lead">Last session Maya cleaned the customer messages. Her inbox is tidier, but the system still sees a sequence of words. Compare <em>The new phone has an excellent camera.</em> with <em>The camera on the phone is excellent.</em> A simple word list sees many of the same terms. Maya wants more: which word is the product, which word describes it, whether a company or a date is mentioned, and how to turn all of it into numbers a model can use.</p>
+
+    <div class="strip-wrap">
+      <div class="strip-ctl"><span id="hSentLbl">Pick a message, then add a layer of structure:</span></div>
+      <div id="heroLens"></div>
+    </div>
+  </div>
+</header>
+
+<div class="mtoc"><details><summary>Contents</summary><ol id="mtocList"></ol></details></div>
+
+<div class="shell">
+<nav class="rail" aria-label="Sections">
+  <h2>Contents</h2>
+  <ol id="railList"></ol>
+  <div class="prog" aria-hidden="true"><i id="progBar"></i></div>
+</nav>
+
+<main id="main">
+
+<section class="s pre-s" id="intro" aria-label="Learning objectives">
+  <div class="prose"><h2 style="font-size:1.7rem;margin-bottom:10px">What you will be able to do</h2></div>
+  <ol class="outcomes">
+    <li>Explain and inspect spaCy <code>Doc</code> and <code>Token</code> objects.</li>
+    <li>Apply POS tagging using <code>.pos_</code> and <code>.tag_</code>.</li>
+    <li>Extract noun chunks through shallow parsing.</li>
+    <li>Explain dependency parsing and interpret head and dependency relationships.</li>
+    <li>Identify people, organizations, locations, dates and other entities with NER.</li>
+    <li>Convert text into numerical features using Bag of Words and TF-IDF.</li>
+    <li>Explain what word clouds show and what they cannot establish.</li>
+  </ol>
+</section>
+
+<!-- 1 -->
+<section class="s" id="s1" data-title="From clean text to structure">
+  <div class="s-head"><span class="n">1</span><h2>The story continues: from clean text to language structure</h2><p>Session 1 prepared the text. Session 2 reads its structure.</p></div>
+  <div class="prose">
+    <p>Last class, Maya removed noisy URLs, normalized text, tokenized sentences, handled stop words, and compared stemming with lemmatization. Her inbox is cleaner, but the system still sees a sequence of words.</p>
+    <p>Take the two messages from the top of the page. They share many terms, yet Maya's questions are about <em>roles</em>: which word is the product? Which describes it? What phrase refers to the camera? Is a company or date mentioned? And how can the text become numbers for a machine-learning model?</p>
+    <p>Today's mission is to move from <strong>clean text</strong> to <strong>structured language</strong>, and then to <strong>numerical features</strong>.</p>
+    <ul>
+      <li><strong>Session 1:</strong> clean, normalize, tokenize and reduce word forms.</li>
+      <li><strong>Session 2:</strong> identify grammatical roles, phrases, relationships and entities, then represent documents numerically.</li>
+      <li>We use spaCy for linguistic structure and scikit-learn for vectorization.</li>
+    </ul>
+    <p>Try the sentence <code>Apple released a new phone in September</code> in the lens at the top. Beyond the individual words, a computer can extract that Apple may be an organization, <em>released</em> is a verb, <em>new</em> is an adjective, <em>September</em> is a date or time expression, and <em>a new phone</em> is a noun phrase.</p>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="s" id="s2" data-title="POS tagging">
+  <div class="s-head"><span class="n">2</span><h2>POS tagging: what role does each word play?</h2><p>A job title for every token, decided in context.</p></div>
+  <div class="prose">
+    <p>Part-of-Speech (POS) tagging assigns a grammatical category to each token <em>in context</em>. Think of the sentence as a team and each token as having a role. That helps downstream tasks tell an action from an object or a description.</p>
+  </div>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Tag</th><th>Meaning</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td class="m"><code>NOUN</code></td><td>common noun</td><td>phone, battery</td></tr>
+      <tr><td class="m"><code>PROPN</code></td><td>proper noun</td><td>Maya, Apple</td></tr>
+      <tr><td class="m"><code>VERB</code></td><td>verb</td><td>work, release</td></tr>
+      <tr><td class="m"><code>ADJ</code></td><td>adjective</td><td>reliable, new</td></tr>
+      <tr><td class="m"><code>ADV</code></td><td>adverb</td><td>quickly, very</td></tr>
+      <tr><td class="m"><code>DET</code></td><td>determiner</td><td>a, the</td></tr>
+      <tr><td class="m"><code>ADP</code></td><td>adposition</td><td>in, on</td></tr>
+      <tr><td class="m"><code>PRON</code></td><td>pronoun</td><td>she, they</td></tr>
+      <tr><td class="m"><code>AUX</code></td><td>auxiliary verb</td><td>is, have</td></tr>
+      <tr><td class="m"><code>CCONJ</code></td><td>coordinating conjunction</td><td>and, but</td></tr>
+    </tbody></table></div>
+  <div class="prose">
+    <h3>A tag is contextual, not a dictionary lookup</h3>
+    <p>In "I book a ticket" and "Read the book", <em>book</em> has different grammatical roles. The pair below is spaCy's real output.</p>
+  </div>
+  <div class="lab" id="bookLab"></div>
+  <div class="prose">
+    <h3>spaCy's objects: Doc and Token</h3>
+    <ul>
+      <li><code>nlp(text)</code> processes text and returns a <code>Doc</code>.</li>
+      <li>A <code>Doc</code> contains <code>Token</code> objects.</li>
+      <li>Each <code>Token</code> exposes attributes such as <code>.text</code>, <code>.pos_</code>, <code>.tag_</code>, <code>.lemma_</code>, <code>.is_stop</code> and <code>.is_punct</code>.</li>
+      <li><code>.pos_</code> is the coarse-grained universal POS category. <code>.tag_</code> is a finer-grained, language- and model-specific tag.</li>
+    </ul>
+    <p>Select a token to inspect it.</p>
+  </div>
+  <div class="lab" id="posLab"></div>
+  <details class="code"><summary>View the code</summary>
+<pre>%pip -q install spacy scikit-learn pandas matplotlib wordcloud
+!python -m spacy download en_core_web_sm   # once per fresh runtime
+
+import spacy
+import pandas as pd
+
+nlp = spacy.load("en_core_web_sm")
+
+text = "Maya bought a reliable laptop from Acme Technologies yesterday."
+doc = nlp(text)
+
+print("Doc type:", type(doc))
+print("Number of tokens:", len(doc))
+
+rows = [
+    {
+        "text": token.text,
+        "pos_": token.pos_,
+        "tag_": token.tag_,
+        "lemma_": token.lemma_,
+        "is_stop": token.is_stop,
+        "is_punct": token.is_punct,
+    }
+    for token in doc
+]
+pd.DataFrame(rows)</pre>
+<div class="res"><b>Result</b>Doc type: &lt;class 'spacy.tokens.doc.Doc'&gt;
+Number of tokens: 10
+
+           text   pos_ tag_        lemma_  is_stop  is_punct
+0          Maya  PROPN  NNP          Maya    False     False
+1        bought   VERB  VBD           buy    False     False
+2             a    DET   DT             a     True     False
+3      reliable    ADJ   JJ      reliable    False     False
+4        laptop   NOUN   NN        laptop    False     False
+5          from    ADP   IN          from     True     False
+6          Acme  PROPN  NNP          Acme    False     False
+7  Technologies  PROPN  NNP  Technologies    False     False
+8     yesterday   NOUN   NN     yesterday    False     False
+9             .  PUNCT    .             .    False      True</div></details>
+  <div class="call"><strong class="t">Reading the output</strong><p><code>Maya</code> is typically tagged as a proper noun. <code>bought</code> is a verb and its lemma is <code>buy</code>. <code>reliable</code> is an adjective and <code>laptop</code> a noun. The exact fine-grained <code>.tag_</code> values depend on the English model.</p></div>
+  <div class="call warn"><strong class="t">POS tagging is model prediction</strong><p>Ambiguous, misspelled, domain-specific or context-poor text can be tagged incorrectly. Inspect results rather than treating every tag as ground truth. In the lens above, <code>Maya ordered the lightweight wireless keyboard</code> is a real example: this model tags <code>lightweight</code> as a proper noun.</p></div>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/254/345/original/01_pos_tagging.png?1795157398" alt="Labelled illustration of POS tagging" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <div class="quiz" data-quiz="q1"></div>
+  <div class="acc">
+    <details><summary>Interview question: what is the difference between spaCy's <code>.pos_</code> and <code>.tag_</code>?</summary><div class="ans"><p><code>.pos_</code> provides a coarse-grained universal POS category such as <code>NOUN</code> or <code>VERB</code>. <code>.tag_</code> provides a more fine-grained, language- and model-specific tag. For example, a model may distinguish noun number or verb tense in <code>.tag_</code>.</p><p class="why"><strong>Follow-up: what is a <code>Doc</code> in spaCy?</strong> A <code>Doc</code> is spaCy's processed representation of a text. It contains tokens and exposes linguistic annotations produced by the pipeline.</p></div></details>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="s" id="s3" data-title="Chunking">
+  <div class="s-head"><span class="n">3</span><h2>Shallow parsing (chunking): grouping related words</h2><p>Short, meaningful phrases without a full parse tree.</p></div>
+  <div class="prose">
+    <p>POS tagging tells us the role of each word. Chunking groups related tokens into short phrases without building a complete parse tree, which is why it is often called <em>shallow parsing</em>.</p>
+    <ul>
+      <li><code>the new laptop</code> is a noun phrase (NP).</li>
+      <li><code>very carefully</code> is an adverb phrase (ADVP).</li>
+      <li><code>has been working</code> is a verb phrase (VP), depending on the parser or grammar representation.</li>
+    </ul>
+    <p>A noun phrase often has a noun as its <strong>head</strong>, with determiners and modifiers around it. In spaCy, <code>Doc.noun_chunks</code> yields base noun phrases for supported languages and pipelines.</p>
+    <p>Maya wants to know whether customers are complaining about the <em>battery life</em>, the <em>front camera</em> or the <em>delivery service</em>. Extracting noun phrases gives her compact candidate aspects to inspect. Pick a sentence to see its noun chunks, with the head word of each chunk filled in.</p>
+  </div>
+  <div class="lab" id="chunkLab"></div>
+  <div class="cmp">
+    <div><h4>Isolated words</h4><div class="tiles" style="display:flex;gap:7px;flex-wrap:wrap"><span class="tile">battery</span><span class="tile">life</span></div><p class="mini">Two separate tokens can lose the intended meaning.</p></div>
+    <div><h4>One phrase</h4><div class="tiles" style="display:flex;gap:7px"><span class="tile keep">battery life</span></div><p class="mini">The phrase represents a coherent product aspect, which is more useful to a product team.</p></div>
+  </div>
+  <div class="call"><strong class="t">A noun chunk is not just any run of words</strong><p>spaCy identifies base noun phrases according to its syntactic analysis. Depending on the sentence and model, nested or larger noun phrases may be represented differently.</p></div>
+  <details class="code"><summary>View the code</summary>
+<pre>examples = [
+    "The new phone has a powerful camera.",
+    "Customers praised the battery life and screen quality.",
+    "Maya contacted the delivery support team."
+]
+
+for sentence in examples:
+    doc = nlp(sentence)
+    print("\nTEXT:", sentence)
+    print("NOUN CHUNKS:", [chunk.text for chunk in doc.noun_chunks])</pre>
+<div class="res"><b>Result</b>TEXT: The new phone has a powerful camera.
+NOUN CHUNKS: ['The new phone', 'a powerful camera']
+
+TEXT: Customers praised the battery life and screen quality.
+NOUN CHUNKS: ['Customers', 'the battery life', 'screen quality']
+
+TEXT: Maya contacted the delivery support team.
+NOUN CHUNKS: ['Maya', 'the delivery support team']</div></details>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/254/346/original/02_chunking.png?1795157428" alt="Labelled illustration of noun-phrase chunking" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <div class="quiz" data-quiz="q2"></div>
+
+  <h3 style="max-width:var(--prose);font-size:1.4rem;margin:2em 0 .5em">Practice: phrase detective</h3>
+  <div class="prose"><p>Ask an AI assistant:</p></div>
+  <pre class="prompt" id="prompt1">For the sentence "The new battery in this compact phone lasts all day", identify the noun phrases and verb phrase. Explain the head word of each noun phrase. Do not invent phrases that are not supported by the sentence.</pre>
+  <button class="btn ghost copy" type="button" data-copy="prompt1">Copy prompt</button>
+  <div class="prose" style="margin-top:16px">
+    <ol>
+      <li>Predict the phrases before viewing the AI response.</li>
+      <li>Compare the answer with spaCy's <code>doc.noun_chunks</code>.</li>
+      <li>Note any difference and explain why parser output can vary.</li>
+    </ol>
+    <p>AI output is a comparison aid, not ground truth. Validate it with the actual spaCy output.</p>
+  </div>
+  <div class="reveal" id="rev1"></div>
+</section>
+
+<!-- 4 -->
+<section class="s" id="s4" data-title="Dependency parsing">
+  <div class="s-head"><span class="n">4</span><h2>Dependency parsing: who is connected to whom?</h2><p>Chunking groups words. Dependencies link them.</p></div>
+  <div class="prose">
+    <p>Dependency parsing represents grammatical relationships between individual tokens. It identifies a syntactic <strong>head</strong> and the <strong>dependency relation</strong> connecting another token to that head. Think of a sentence as a small team: the root is the central action, and the edges show which words perform, modify or receive that action. That takes us beyond a bag of disconnected words.</p>
+    <p>For <code>Maya reviewed the new laptop.</code>:</p>
+    <ul>
+      <li><code>reviewed</code> is the main predicate, the root.</li>
+      <li><code>Maya</code> is the subject of <code>reviewed</code>.</li>
+      <li><code>laptop</code> is the object of <code>reviewed</code>.</li>
+      <li><code>new</code> modifies <code>laptop</code>.</li>
+    </ul>
+    <p>Select any token in the diagram to highlight its head and its children. Switch to the table to read the same information as rows.</p>
+  </div>
+  <div class="lab" id="depLab"></div>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Label</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="m"><code>nsubj</code></td><td>nominal subject</td></tr>
+      <tr><td class="m"><code>dobj</code> / <code>obj</code></td><td>direct object (the label depends on scheme and model)</td></tr>
+      <tr><td class="m"><code>amod</code></td><td>adjectival modifier</td></tr>
+      <tr><td class="m"><code>ROOT</code></td><td>root of the sentence</td></tr>
+      <tr><td class="m"><code>prep</code> / <code>pobj</code></td><td>prepositional relationships, or newer scheme equivalents</td></tr>
+    </tbody></table></div>
+  <div class="call"><strong class="t">How to read each row</strong><p>"This token has this grammatical relationship to its head." The root token points to itself as its head. Dependency labels are model annotations, and their exact names can vary across annotation schemes.</p></div>
+  <h3 style="max-width:var(--prose);font-size:1.4rem;margin:1.6em 0 .5em">Constituency vs dependency parsing</h3>
+  <div class="cmp">
+    <div><h4>Constituency parsing</h4>
+      <div class="nest"><b>S</b><div class="nest" style="padding-top:18px"><b>NP</b>Maya</div><div class="nest"><b>VP</b>reviewed<div class="nest"><b>NP</b>the new laptop</div></div></div>
+      <p class="mini">Groups words into nested constituents such as NP and VP. This drawing is an illustration, not spaCy output.</p></div>
+    <div><h4>Dependency parsing</h4>
+      <p style="font:.95rem/1.5 var(--sans);margin:0">Focuses on head-dependent relationships between words, as in the diagram above.</p>
+      <p class="mini">This session uses spaCy's dependency annotations. spaCy's standard pipeline does not provide a full constituency parse by default.</p></div>
+  </div>
+  <details class="code"><summary>View the code</summary>
+<pre>sentence = "Maya reviewed the new laptop."
+doc = nlp(sentence)
+
+dependency_rows = []
+for token in doc:
+    dependency_rows.append({
+        "token": token.text,
+        "pos": token.pos_,
+        "dependency": token.dep_,
+        "head": token.head.text,
+        "children": [child.text for child in token.children],
+    })
+
+pd.DataFrame(dependency_rows)</pre>
+<div class="res"><b>Result</b>      token    pos dependency      head           children
+0      Maya  PROPN      nsubj  reviewed                 []
+1  reviewed   VERB       ROOT  reviewed  [Maya, laptop, .]
+2       the    DET        det    laptop                 []
+3       new    ADJ       amod    laptop                 []
+4    laptop   NOUN       dobj  reviewed         [the, new]
+5         .  PUNCT      punct  reviewed                 []</div></details>
+  <div class="quiz" data-quiz="q3"></div>
+  <div class="acc">
+    <details><summary>Interview question: how is dependency parsing different from chunking?</summary><div class="ans"><p>Chunking identifies phrase-sized groups such as noun phrases. Dependency parsing represents grammatical relationships between individual tokens using head-dependent links and labels such as subject or object.</p><p class="why"><strong>Follow-up: what is the root token?</strong> The token that acts as the central syntactic head of the sentence in the dependency parse.</p></div></details>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="s" id="s5" data-title="Named entity recognition">
+  <div class="s-head"><span class="n">5</span><h2>Named Entity Recognition: finding real-world entities</h2><p>Turning an unstructured sentence into structured fields.</p></div>
+  <div class="prose">
+    <p>Named Entity Recognition (NER) identifies spans of text that refer to real-world entities and classifies them. Maya's support dashboard needs to recognize which company is mentioned, where a delivery is going, and when an incident occurred. Instead of searching manually, NER proposes entity spans and labels.</p>
+    <p>Common categories:</p>
+    <ul>
+      <li><code>PERSON</code>: people</li>
+      <li><code>ORG</code>: organizations</li>
+      <li><code>GPE</code>: countries, cities, states and other geopolitical entities</li>
+      <li><code>LOC</code>: non-GPE locations</li>
+      <li><code>DATE</code> / <code>TIME</code>: dates and times</li>
+      <li><code>MONEY</code>: monetary values</li>
+      <li><code>PRODUCT</code>: products (model-dependent)</li>
+    </ul>
+    <p>Pick a sentence and read the entities spaCy finds.</p>
+  </div>
+  <div class="lab" id="entLab"></div>
+  <details class="code"><summary>View the code</summary>
+<pre>text = "Acme Technologies shipped Maya's laptop to Bengaluru on 12 March 2026."
+doc = nlp(text)
+
+entities = [
+    {"entity": ent.text, "label": ent.label_, "description": spacy.explain(ent.label_)}
+    for ent in doc.ents
+]
+pd.DataFrame(entities)</pre>
+<div class="res"><b>Result</b>              entity   label                              description
+0  Acme Technologies     ORG  Companies, agencies, institutions, etc.
+1               Maya  PERSON              People, including fictional
+2          Bengaluru     GPE                Countries, cities, states
+3      12 March 2026    DATE    Absolute or relative dates or periods</div></details>
+  <div class="prose">
+    <h3>Entity spans</h3>
+    <ul>
+      <li><code>ent.text</code> gives the extracted text span.</li>
+      <li><code>ent.label_</code> gives the predicted category.</li>
+      <li><code>spacy.explain(ent.label_)</code> provides a human-readable description.</li>
+    </ul>
+    <h3>Inspect the result carefully</h3>
+    <p>The exact entities and labels depend on the model and wording. A general-purpose English model may miss a company name, confuse a product with an organization, or fail on local names. NER is not a database lookup and does not guarantee factual verification.</p>
+    <p>Common failure cases:</p>
+    <ul>
+      <li>Ambiguous names: "Apple" may refer to a company or fruit. Compare the first and last sentences in the lens above.</li>
+      <li>Domain-specific terms: drug names and technical product names may be missed.</li>
+      <li>Unusual formatting, spelling errors and short context.</li>
+      <li>Nested entities and overlapping spans can be challenging.</li>
+    </ul>
+  </div>
+  <div class="call warn"><strong class="t">A real mislabel</strong><p>In <code>Riya joined Acme Robotics in Bengaluru</code>, this model labels <code>Acme Robotics</code> as <code>PERSON</code>, although it is a company. That is why entity output needs inspection.</p></div>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/254/886/original/NER_and_TF-IDF_Explained_Visually.png?1795433466" alt="Visual explanation of NER and TF-IDF" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <div class="quiz" data-quiz="q4"></div>
+
+  <h3 style="max-width:var(--prose);font-size:1.4rem;margin:2em 0 .5em">Practice: build an entity extraction audit</h3>
+  <div class="prose"><p>Use this prompt with an AI assistant:</p></div>
+  <pre class="prompt" id="prompt2">Act as an NLP teaching assistant. Extract people, organizations, locations, dates and money amounts from this text: "On 12 March 2026, Riya from Acme Robotics reported that a ₹4,500 device was delivered to Bengaluru." Return a table with entity span, proposed label and a short reason. Mark uncertain predictions instead of guessing.</pre>
+  <button class="btn ghost copy" type="button" data-copy="prompt2">Copy prompt</button>
+  <div class="prose" style="margin-top:16px"><p>Then compare the AI's output with spaCy's <code>doc.ents</code>. Which entities agree? Which are missed or mislabeled? Why might currency formatting or Indian location names challenge a general-purpose model?</p></div>
+  <div class="reveal" id="rev2"></div>
+  <div class="acc">
+    <details><summary>Interview question: what is NER, and how is it different from POS tagging?</summary><div class="ans"><p>POS tagging assigns grammatical categories to tokens, such as noun, verb or adjective. NER identifies entity spans and assigns semantic categories such as person, organization, location or date.</p><p class="why"><strong>Follow-up: does NER prove that an extracted fact is true?</strong> No. It identifies likely entity mentions in text. It does not independently verify the truth of the statement.</p></div></details>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="s" id="s6" data-title="Vectorization">
+  <div class="s-head"><span class="n">6</span><h2>Vectorization: converting text into numbers</h2><p>Bag of Words, TF-IDF and what a word cloud can and cannot say.</p></div>
+  <div class="prose">
+    <p>Most traditional machine-learning algorithms need numerical input. Vectorization converts text into numerical features.</p>
+    <h3>Bag of Words (BoW)</h3>
+    <ul>
+      <li>Build a vocabulary from the corpus.</li>
+      <li>Represent each document by counts of vocabulary terms.</li>
+      <li>Word order is generally not represented.</li>
+      <li>The result is usually sparse: most documents contain only a small fraction of the full vocabulary.</li>
+    </ul>
+    <h3>Term Frequency (TF)</h3>
+    <p>A simple term-frequency value measures how often a term appears in a document. Depending on the vectorizer configuration, TF can be raw counts or normalized values.</p>
+    <h3>Inverse Document Frequency (IDF)</h3>
+    <p>IDF reduces the weight of terms that appear in many documents and increases the relative importance of terms that are rarer across the corpus. A common smoothed form used by scikit-learn is:</p>
+  </div>
+  <div class="formula" role="math" aria-label="IDF of t equals the natural log of (1 plus N) over (1 plus df of t), plus 1">
+    IDF(<i>t</i>) = log( (1 + <i>N</i>) / (1 + df(<i>t</i>)) ) + 1
+  </div>
+  <div class="prose">
+    <p>Here <i>N</i> is the number of documents and df(<i>t</i>) is the number of documents containing term <i>t</i>. TF-IDF is commonly computed as TF multiplied by IDF, with normalization options applied by the vectorizer.</p>
+    <div class="call"><strong class="t">Key intuition</strong><p>A word repeated in every review is less useful for distinguishing reviews than a term that appears in only a few.</p></div>
+    <p>Edit the reviews below, switch between counts and TF-IDF, and select any cell to see exactly how its value was computed. The default reviews are the lesson's four.</p>
+  </div>
+  <div class="lab" id="tfLab"></div>
+  <div class="prose">
+    <h3>Interpret the matrix</h3>
+    <ul>
+      <li>Each row represents one review or document.</li>
+      <li>Each column represents one vocabulary term.</li>
+      <li>A cell contains that term's count (BoW) or TF-IDF weight.</li>
+      <li>A zero means the term does not appear in that document.</li>
+      <li>A higher TF-IDF weight indicates greater relative importance under the chosen corpus and vectorizer settings. It is not a sentiment score.</li>
+    </ul>
+  </div>
+  <details class="code"><summary>View the code</summary>
+<pre>from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
+
+reviews = [
+    "The phone has an excellent camera",
+    "The phone battery is excellent",
+    "The camera quality is poor",
+    "Battery life is poor but the screen is excellent",
+]
+
+bow = CountVectorizer()
+X_bow = bow.fit_transform(reviews)
+print("BoW vocabulary:", bow.get_feature_names_out())
+print("BoW matrix shape:", X_bow.shape)          # (4, 13)
+pd.DataFrame(X_bow.toarray(), columns=bow.get_feature_names_out())
+
+tfidf = TfidfVectorizer()
+X_tfidf = tfidf.fit_transform(reviews)
+print("TF-IDF matrix shape:", X_tfidf.shape)     # (4, 13)
+pd.DataFrame(X_tfidf.toarray(), columns=tfidf.get_feature_names_out()).round(3)</pre></details>
+  <div class="call warn"><strong class="t">What TF-IDF does not do</strong><p>TF-IDF does not understand synonyms, word order, negation or deep semantic similarity. "Good battery" and "excellent battery" may remain different dimensions. Word embeddings and semantic search are covered later, in Session 5.</p></div>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/254/350/original/04_tfidf.png?1795157693" alt="Illustration explaining TF-IDF" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <div class="quiz" data-quiz="q5"></div>
+
+  <h3 style="max-width:var(--prose);font-size:1.6rem;margin:2em 0 .5em">Word clouds: quick visual summaries, not evidence</h3>
+  <div class="prose">
+    <p>A word cloud displays words with size often proportional to frequency or a chosen weight. It can reveal prominent vocabulary at a glance.</p>
+  </div>
+  <div class="cmp">
+    <div><h4>What it can do</h4><ul style="margin:0;padding-left:1.1em;font:.95rem/1.5 var(--sans)"><li>Give a quick visual overview of frequent terms.</li><li>Help generate questions for deeper analysis.</li><li>Communicate a corpus snapshot to a non-technical audience.</li></ul></div>
+    <div><h4>What it cannot do</h4><ul style="margin:0;padding-left:1.1em;font:.95rem/1.5 var(--sans)"><li>Preserve context, negation or word order.</li><li>Explain relationships between words.</li><li>Prove a topic, sentiment or causal relationship.</li><li>Replace quantitative analysis.</li></ul></div>
+  </div>
+  <div class="prose"><p>A cloud showing "good" and "battery" does not tell us whether the review says "good battery" or "not a good battery". Compare the two below, built with scikit-learn's English stop-word list.</p></div>
+  <div class="lab" id="cloudLab"></div>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/254/352/original/download_%2826%29.png?1795157935" alt="Example word cloud" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <div class="acc">
+    <details><summary>Interview question: why might TF-IDF be preferred over raw word counts?</summary><div class="ans"><p>TF-IDF reduces the influence of terms that appear in many documents and gives relatively greater weight to terms that are more distinctive within a document. It can therefore provide a more informative baseline representation for tasks such as search or classification.</p><p class="why"><strong>Follow-up: what is one limitation of TF-IDF?</strong> It is based on lexical overlap and does not inherently capture semantic similarity, word order or context.</p></div></details>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="s" id="s7" data-title="Integrated mini-lab">
+  <div class="s-head"><span class="n">7</span><h2>Integrated mini-lab</h2><p>Five reviews, five tools, one first-pass report.</p></div>
+  <div class="prose">
+    <p>Maya wants a first-pass report from five product reviews. She uses the same clean text to extract grammatical structure, phrases, entities and numerical features. Select a review to see what each tool says about it, then read the TF-IDF matrix for the whole set.</p>
+  </div>
+  <div class="lab" id="miniLab"></div>
+  <div class="lab" id="miniTf"></div>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Tool</th><th>The question it answers</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">POS tagging</th><td>What is each word's grammatical role?</td></tr>
+      <tr><th scope="row">Chunking</th><td>Which words form a phrase?</td></tr>
+      <tr><th scope="row">Dependency parsing</th><td>Which words are grammatically linked?</td></tr>
+      <tr><th scope="row">NER</th><td>Which spans are entity mentions?</td></tr>
+      <tr><th scope="row">TF-IDF</th><td>Which terms are lexically important across documents?</td></tr>
+    </tbody></table></div>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/254/351/original/05_pipeline.png?1795157730" alt="Illustration of the combined NLP pipeline" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <details class="code"><summary>View the code</summary>
+<pre>mini_reviews = [
+    "The camera on the Acme phone is excellent.",
+    "Battery life became poor after two weeks.",
+    "Riya returned the device in Bengaluru.",
+    "The screen is bright but the speaker is weak.",
+    "Acme support replaced the battery on 12 March 2026.",
+]
+
+for i, review in enumerate(mini_reviews, start=1):
+    doc = nlp(review)
+    print(f"\nREVIEW {i}: {review}")
+    print("POS:", [(t.text, t.pos_) for t in doc])
+    print("NOUN CHUNKS:", [chunk.text for chunk in doc.noun_chunks])
+    print("ENTITIES:", [(ent.text, ent.label_) for ent in doc.ents])
+
+mini_matrix = TfidfVectorizer(stop_words="english")
+X = mini_matrix.fit_transform(mini_reviews)
+weights = pd.DataFrame(X.toarray(), columns=mini_matrix.get_feature_names_out())
+print("\nTF-IDF matrix:", X.shape)               # (5, 21)
+weights.round(2)</pre></details>
+
+  <h3 style="max-width:var(--prose);font-size:1.4rem;margin:2em 0 .5em">Practice: audit the pipeline with AI</h3>
+  <pre class="prompt" id="prompt3">You are assisting with an NLP audit. For each review below, explain the likely POS roles, identify noun phrases, extract named entities if present, and describe which terms might receive distinctive TF-IDF weights across the set. Separate observations from assumptions, and do not invent entities.</pre>
+  <button class="btn ghost copy" type="button" data-copy="prompt3">Copy prompt</button>
+  <div class="prose" style="margin-top:16px">
+    <ol>
+      <li>Run spaCy POS tagging and noun chunk extraction.</li>
+      <li>Print entities from each review.</li>
+      <li>Fit a TF-IDF vectorizer across the five reviews.</li>
+      <li>Compare the AI's observations with the actual library output.</li>
+      <li>Write one limitation of each method.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="s" id="s8" data-title="Wrap-up and what's next">
+  <div class="s-head"><span class="n">8</span><h2>Wrap-up and bridge to Session 3</h2><p>The pipeline Maya has built, and what comes next.</p></div>
+  <ol class="flow6">
+    <li><b>Session 1: Preprocessing</b><span>Load, clean, normalize and tokenize text.</span></li>
+    <li><b>POS tagging</b><span>Identify grammatical roles.</span></li>
+    <li><b>Chunking</b><span>Extract meaningful phrase units.</span></li>
+    <li><b>Dependency parsing</b><span>Understand head-dependent grammatical relationships.</span></li>
+    <li><b>NER</b><span>Identify and classify real-world entity mentions.</span></li>
+    <li><b>Vectorization</b><span>Represent documents numerically using BoW or TF-IDF.</span></li>
+  </ol>
+  <h3 style="max-width:var(--prose);font-size:1.4rem;margin:2em 0 .5em">Rapid-fire questions</h3>
+  <div class="acc">
+    <details><summary>What is the difference between POS tagging and NER?</summary><div class="ans"><p>POS tagging labels grammatical roles. NER labels semantic entity spans such as people, organizations and locations.</p></div></details>
+    <details><summary>What does <code>doc.noun_chunks</code> return?</summary><div class="ans"><p>An iterator over base noun phrases identified by spaCy's parser for supported languages.</p></div></details>
+    <details><summary>What does a dependency label describe?</summary><div class="ans"><p>The grammatical relationship of a token to its syntactic head.</p></div></details>
+    <details><summary>Why is TF-IDF called corpus-dependent?</summary><div class="ans"><p>IDF depends on document frequency across the collection used to fit the vectorizer. Changing the corpus can change the weights. Try deleting a review in the TF-IDF lab and watch the numbers move.</p></div></details>
+    <details><summary>Does a word cloud explain sentiment?</summary><div class="ans"><p>No. It shows prominent words, but usually loses context, negation and relationships.</p></div></details>
+  </div>
+  <div class="call warn"><strong class="t">Treat outputs as predictions</strong><p>spaCy model predictions and entity labels can vary by model version. TF-IDF values depend on corpus, tokenization, stop-word settings, smoothing and normalization.</p></div>
+  <div class="next">
+    <h3>Next: Reading the Room</h3>
+    <p>Maya can now identify the words, phrases, entities and numerical features in customer reviews. The product team asks the next question:</p>
+    <p class="q">“Are customers happy, frustrated, or neutral?”</p>
+    <p>In Session 3 we move from language structure to <strong>lexicon-based sentiment and emotion analysis</strong>, using employee reviews and tools such as VADER, TextBlob, NRC and AFINN.</p>
+    <div class="tiles"><span class="tile">VADER</span><span class="tile">TextBlob</span><span class="tile">NRC</span><span class="tile">AFINN</span></div>
+  </div>
+  <div class="call"><strong class="t">Before the next session</strong><p>Keep the cleaned review text from Session 1 and the structured and vectorized outputs from today. The idea of preprocessing returns when applying sentiment lexicons.</p></div>
+</section>
+
+</main>
+</div>
+
+<footer class="site"><div class="in"><b>Natural Language Processing 2 post read</b><span>Decoding language structure: POS tagging, chunking, NER and TF-IDF vectorization</span></div></footer>
+
+<script>
+window.__DATA__={"sent":{"Apple released a new phone in September":{"text":"Apple released a new phone in September","toks":[{"t":"Apple","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Apple","stop":false,"punct":false,"dep":"nsubj","head":1,"ch":[]},{"t":"released","ws":" ","pos":"VERB","tag":"VBD","lemma":"release","stop":false,"punct":false,"dep":"ROOT","head":1,"ch":[0,4,5]},{"t":"a","ws":" ","pos":"DET","tag":"DT","lemma":"a","stop":true,"punct":false,"dep":"det","head":4,"ch":[]},{"t":"new","ws":" ","pos":"ADJ","tag":"JJ","lemma":"new","stop":false,"punct":false,"dep":"amod","head":4,"ch":[]},{"t":"phone","ws":" ","pos":"NOUN","tag":"NN","lemma":"phone","stop":false,"punct":false,"dep":"dobj","head":1,"ch":[2,3]},{"t":"in","ws":" ","pos":"ADP","tag":"IN","lemma":"in","stop":true,"punct":false,"dep":"prep","head":1,"ch":[6]},{"t":"September","ws":"","pos":"PROPN","tag":"NNP","lemma":"September","stop":false,"punct":false,"dep":"pobj","head":5,"ch":[]}],"chunks":[[0,1],[2,5],[6,7]],"ents":[{"s":0,"e":1,"text":"Apple","label":"ORG","desc":"Companies, agencies, institutions, etc."},{"s":6,"e":7,"text":"September","label":"DATE","desc":"Absolute or relative dates or periods"}]},"The new phone has an excellent camera.":{"text":"The new phone has an excellent camera.","toks":[{"t":"The","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":2,"ch":[]},{"t":"new","ws":" ","pos":"ADJ","tag":"JJ","lemma":"new","stop":false,"punct":false,"dep":"amod","head":2,"ch":[]},{"t":"phone","ws":" ","pos":"NOUN","tag":"NN","lemma":"phone","stop":false,"punct":false,"dep":"nsubj","head":3,"ch":[0,1]},{"t":"has","ws":" ","pos":"VERB","tag":"VBZ","lemma":"have","stop":true,"punct":false,"dep":"ROOT","head":3,"ch":[2,6,7]},{"t":"an","ws":" ","pos":"DET","tag":"DT","lemma":"an","stop":true,"punct":false,"dep":"det","head":6,"ch":[]},{"t":"excellent","ws":" ","pos":"ADJ","tag":"JJ","lemma":"excellent","stop":false,"punct":false,"dep":"amod","head":6,"ch":[]},{"t":"camera","ws":"","pos":"NOUN","tag":"NN","lemma":"camera","stop":false,"punct":false,"dep":"dobj","head":3,"ch":[4,5]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":3,"ch":[]}],"chunks":[[0,3],[4,7]],"ents":[]},"The camera on the phone is excellent.":{"text":"The camera on the phone is excellent.","toks":[{"t":"The","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":1,"ch":[]},{"t":"camera","ws":" ","pos":"NOUN","tag":"NN","lemma":"camera","stop":false,"punct":false,"dep":"nsubj","head":5,"ch":[0,2]},{"t":"on","ws":" ","pos":"ADP","tag":"IN","lemma":"on","stop":true,"punct":false,"dep":"prep","head":1,"ch":[4]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":4,"ch":[]},{"t":"phone","ws":" ","pos":"NOUN","tag":"NN","lemma":"phone","stop":false,"punct":false,"dep":"pobj","head":2,"ch":[3]},{"t":"is","ws":" ","pos":"AUX","tag":"VBZ","lemma":"be","stop":true,"punct":false,"dep":"ROOT","head":5,"ch":[1,6,7]},{"t":"excellent","ws":"","pos":"ADJ","tag":"JJ","lemma":"excellent","stop":false,"punct":false,"dep":"acomp","head":5,"ch":[]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":5,"ch":[]}],"chunks":[[0,2],[3,5]],"ents":[]},"Maya bought a reliable laptop from Acme Technologies yesterday.":{"text":"Maya bought a reliable laptop from Acme Technologies yesterday.","toks":[{"t":"Maya","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Maya","stop":false,"punct":false,"dep":"nsubj","head":1,"ch":[]},{"t":"bought","ws":" ","pos":"VERB","tag":"VBD","lemma":"buy","stop":false,"punct":false,"dep":"ROOT","head":1,"ch":[0,4,5,8,9]},{"t":"a","ws":" ","pos":"DET","tag":"DT","lemma":"a","stop":true,"punct":false,"dep":"det","head":4,"ch":[]},{"t":"reliable","ws":" ","pos":"ADJ","tag":"JJ","lemma":"reliable","stop":false,"punct":false,"dep":"amod","head":4,"ch":[]},{"t":"laptop","ws":" ","pos":"NOUN","tag":"NN","lemma":"laptop","stop":false,"punct":false,"dep":"dobj","head":1,"ch":[2,3]},{"t":"from","ws":" ","pos":"ADP","tag":"IN","lemma":"from","stop":true,"punct":false,"dep":"prep","head":1,"ch":[7]},{"t":"Acme","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Acme","stop":false,"punct":false,"dep":"compound","head":7,"ch":[]},{"t":"Technologies","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Technologies","stop":false,"punct":false,"dep":"pobj","head":5,"ch":[6]},{"t":"yesterday","ws":"","pos":"NOUN","tag":"NN","lemma":"yesterday","stop":false,"punct":false,"dep":"npadvmod","head":1,"ch":[]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":1,"ch":[]}],"chunks":[[0,1],[2,5],[6,8]],"ents":[{"s":6,"e":8,"text":"Acme Technologies","label":"ORG","desc":"Companies, agencies, institutions, etc."},{"s":8,"e":9,"text":"yesterday","label":"DATE","desc":"Absolute or relative dates or periods"}]},"I book a ticket":{"text":"I book a ticket","toks":[{"t":"I","ws":" ","pos":"PRON","tag":"PRP","lemma":"I","stop":true,"punct":false,"dep":"nsubj","head":1,"ch":[]},{"t":"book","ws":" ","pos":"VERB","tag":"VBP","lemma":"book","stop":false,"punct":false,"dep":"ROOT","head":1,"ch":[0,3]},{"t":"a","ws":" ","pos":"DET","tag":"DT","lemma":"a","stop":true,"punct":false,"dep":"det","head":3,"ch":[]},{"t":"ticket","ws":"","pos":"NOUN","tag":"NN","lemma":"ticket","stop":false,"punct":false,"dep":"dobj","head":1,"ch":[2]}],"chunks":[[0,1],[2,4]],"ents":[]},"Read the book":{"text":"Read the book","toks":[{"t":"Read","ws":" ","pos":"VERB","tag":"VB","lemma":"read","stop":false,"punct":false,"dep":"ROOT","head":0,"ch":[2]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":2,"ch":[]},{"t":"book","ws":"","pos":"NOUN","tag":"NN","lemma":"book","stop":false,"punct":false,"dep":"dobj","head":0,"ch":[1]}],"chunks":[[1,3]],"ents":[]},"The support team responded quickly":{"text":"The support team responded quickly","toks":[{"t":"The","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":2,"ch":[]},{"t":"support","ws":" ","pos":"NOUN","tag":"NN","lemma":"support","stop":false,"punct":false,"dep":"compound","head":2,"ch":[]},{"t":"team","ws":" ","pos":"NOUN","tag":"NN","lemma":"team","stop":false,"punct":false,"dep":"nsubj","head":3,"ch":[0,1]},{"t":"responded","ws":" ","pos":"VERB","tag":"VBD","lemma":"respond","stop":false,"punct":false,"dep":"ROOT","head":3,"ch":[2,4]},{"t":"quickly","ws":"","pos":"ADV","tag":"RB","lemma":"quickly","stop":false,"punct":false,"dep":"advmod","head":3,"ch":[]}],"chunks":[[0,3]],"ents":[]},"The new phone has a powerful camera.":{"text":"The new phone has a powerful camera.","toks":[{"t":"The","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":2,"ch":[]},{"t":"new","ws":" ","pos":"ADJ","tag":"JJ","lemma":"new","stop":false,"punct":false,"dep":"amod","head":2,"ch":[]},{"t":"phone","ws":" ","pos":"NOUN","tag":"NN","lemma":"phone","stop":false,"punct":false,"dep":"nsubj","head":3,"ch":[0,1]},{"t":"has","ws":" ","pos":"VERB","tag":"VBZ","lemma":"have","stop":true,"punct":false,"dep":"ROOT","head":3,"ch":[2,6,7]},{"t":"a","ws":" ","pos":"DET","tag":"DT","lemma":"a","stop":true,"punct":false,"dep":"det","head":6,"ch":[]},{"t":"powerful","ws":" ","pos":"ADJ","tag":"JJ","lemma":"powerful","stop":false,"punct":false,"dep":"amod","head":6,"ch":[]},{"t":"camera","ws":"","pos":"NOUN","tag":"NN","lemma":"camera","stop":false,"punct":false,"dep":"dobj","head":3,"ch":[4,5]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":3,"ch":[]}],"chunks":[[0,3],[4,7]],"ents":[]},"Customers praised the battery life and screen quality.":{"text":"Customers praised the battery life and screen quality.","toks":[{"t":"Customers","ws":" ","pos":"NOUN","tag":"NNS","lemma":"customer","stop":false,"punct":false,"dep":"nsubj","head":1,"ch":[]},{"t":"praised","ws":" ","pos":"VERB","tag":"VBD","lemma":"praise","stop":false,"punct":false,"dep":"ROOT","head":1,"ch":[0,4,8]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":4,"ch":[]},{"t":"battery","ws":" ","pos":"NOUN","tag":"NN","lemma":"battery","stop":false,"punct":false,"dep":"compound","head":4,"ch":[]},{"t":"life","ws":" ","pos":"NOUN","tag":"NN","lemma":"life","stop":false,"punct":false,"dep":"dobj","head":1,"ch":[2,3,5,7]},{"t":"and","ws":" ","pos":"CCONJ","tag":"CC","lemma":"and","stop":true,"punct":false,"dep":"cc","head":4,"ch":[]},{"t":"screen","ws":" ","pos":"NOUN","tag":"NN","lemma":"screen","stop":false,"punct":false,"dep":"compound","head":7,"ch":[]},{"t":"quality","ws":"","pos":"NOUN","tag":"NN","lemma":"quality","stop":false,"punct":false,"dep":"conj","head":4,"ch":[6]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":1,"ch":[]}],"chunks":[[0,1],[2,5],[6,8]],"ents":[]},"Maya contacted the delivery support team.":{"text":"Maya contacted the delivery support team.","toks":[{"t":"Maya","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Maya","stop":false,"punct":false,"dep":"nsubj","head":1,"ch":[]},{"t":"contacted","ws":" ","pos":"VERB","tag":"VBD","lemma":"contact","stop":false,"punct":false,"dep":"ROOT","head":1,"ch":[0,5,6]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":5,"ch":[]},{"t":"delivery","ws":" ","pos":"NOUN","tag":"NN","lemma":"delivery","stop":false,"punct":false,"dep":"compound","head":4,"ch":[]},{"t":"support","ws":" ","pos":"NOUN","tag":"NN","lemma":"support","stop":false,"punct":false,"dep":"compound","head":5,"ch":[3]},{"t":"team","ws":"","pos":"NOUN","tag":"NN","lemma":"team","stop":false,"punct":false,"dep":"dobj","head":1,"ch":[2,4]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":1,"ch":[]}],"chunks":[[0,1],[2,6]],"ents":[]},"Maya ordered the lightweight wireless keyboard":{"text":"Maya ordered the lightweight wireless keyboard","toks":[{"t":"Maya","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Maya","stop":false,"punct":false,"dep":"nsubj","head":1,"ch":[]},{"t":"ordered","ws":" ","pos":"VERB","tag":"VBD","lemma":"order","stop":false,"punct":false,"dep":"ROOT","head":1,"ch":[0,5]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":5,"ch":[]},{"t":"lightweight","ws":" ","pos":"PROPN","tag":"NNP","lemma":"lightweight","stop":false,"punct":false,"dep":"compound","head":5,"ch":[]},{"t":"wireless","ws":" ","pos":"ADJ","tag":"JJ","lemma":"wireless","stop":false,"punct":false,"dep":"compound","head":5,"ch":[]},{"t":"keyboard","ws":"","pos":"NOUN","tag":"NN","lemma":"keyboard","stop":false,"punct":false,"dep":"dobj","head":1,"ch":[2,3,4]}],"chunks":[[0,1],[2,6]],"ents":[]},"The new battery in this compact phone lasts all day":{"text":"The new battery in this compact phone lasts all day","toks":[{"t":"The","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":2,"ch":[]},{"t":"new","ws":" ","pos":"ADJ","tag":"JJ","lemma":"new","stop":false,"punct":false,"dep":"amod","head":2,"ch":[]},{"t":"battery","ws":" ","pos":"NOUN","tag":"NN","lemma":"battery","stop":false,"punct":false,"dep":"ROOT","head":2,"ch":[0,1,3,9]},{"t":"in","ws":" ","pos":"ADP","tag":"IN","lemma":"in","stop":true,"punct":false,"dep":"prep","head":2,"ch":[7]},{"t":"this","ws":" ","pos":"DET","tag":"DT","lemma":"this","stop":true,"punct":false,"dep":"det","head":7,"ch":[]},{"t":"compact","ws":" ","pos":"ADJ","tag":"JJ","lemma":"compact","stop":false,"punct":false,"dep":"amod","head":6,"ch":[]},{"t":"phone","ws":" ","pos":"NOUN","tag":"NN","lemma":"phone","stop":false,"punct":false,"dep":"compound","head":7,"ch":[5]},{"t":"lasts","ws":" ","pos":"NOUN","tag":"NNS","lemma":"last","stop":false,"punct":false,"dep":"pobj","head":3,"ch":[4,6]},{"t":"all","ws":" ","pos":"DET","tag":"DT","lemma":"all","stop":true,"punct":false,"dep":"det","head":9,"ch":[]},{"t":"day","ws":"","pos":"NOUN","tag":"NN","lemma":"day","stop":false,"punct":false,"dep":"npadvmod","head":2,"ch":[8]}],"chunks":[[0,3],[4,8]],"ents":[{"s":8,"e":10,"text":"all day","label":"DATE","desc":"Absolute or relative dates or periods"}]},"Maya reviewed the new laptop.":{"text":"Maya reviewed the new laptop.","toks":[{"t":"Maya","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Maya","stop":false,"punct":false,"dep":"nsubj","head":1,"ch":[]},{"t":"reviewed","ws":" ","pos":"VERB","tag":"VBD","lemma":"review","stop":false,"punct":false,"dep":"ROOT","head":1,"ch":[0,4,5]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":4,"ch":[]},{"t":"new","ws":" ","pos":"ADJ","tag":"JJ","lemma":"new","stop":false,"punct":false,"dep":"amod","head":4,"ch":[]},{"t":"laptop","ws":"","pos":"NOUN","tag":"NN","lemma":"laptop","stop":false,"punct":false,"dep":"dobj","head":1,"ch":[2,3]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":1,"ch":[]}],"chunks":[[0,1],[2,5]],"ents":[]},"The small dog chased the ball.":{"text":"The small dog chased the ball.","toks":[{"t":"The","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":2,"ch":[]},{"t":"small","ws":" ","pos":"ADJ","tag":"JJ","lemma":"small","stop":false,"punct":false,"dep":"amod","head":2,"ch":[]},{"t":"dog","ws":" ","pos":"NOUN","tag":"NN","lemma":"dog","stop":false,"punct":false,"dep":"nsubj","head":3,"ch":[0,1]},{"t":"chased","ws":" ","pos":"VERB","tag":"VBD","lemma":"chase","stop":false,"punct":false,"dep":"ROOT","head":3,"ch":[2,5,6]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":5,"ch":[]},{"t":"ball","ws":"","pos":"NOUN","tag":"NN","lemma":"ball","stop":false,"punct":false,"dep":"dobj","head":3,"ch":[4]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":3,"ch":[]}],"chunks":[[0,3],[4,6]],"ents":[]},"Acme Technologies shipped Maya's laptop to Bengaluru on 12 March 2026.":{"text":"Acme Technologies shipped Maya's laptop to Bengaluru on 12 March 2026.","toks":[{"t":"Acme","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Acme","stop":false,"punct":false,"dep":"compound","head":1,"ch":[]},{"t":"Technologies","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Technologies","stop":false,"punct":false,"dep":"nsubj","head":2,"ch":[0]},{"t":"shipped","ws":" ","pos":"VERB","tag":"VBD","lemma":"ship","stop":false,"punct":false,"dep":"ROOT","head":2,"ch":[1,5,6,8,12]},{"t":"Maya","ws":"","pos":"PROPN","tag":"NNP","lemma":"Maya","stop":false,"punct":false,"dep":"poss","head":5,"ch":[4]},{"t":"'s","ws":" ","pos":"PART","tag":"POS","lemma":"'s","stop":true,"punct":false,"dep":"case","head":3,"ch":[]},{"t":"laptop","ws":" ","pos":"NOUN","tag":"NN","lemma":"laptop","stop":false,"punct":false,"dep":"dobj","head":2,"ch":[3]},{"t":"to","ws":" ","pos":"ADP","tag":"IN","lemma":"to","stop":true,"punct":false,"dep":"prep","head":2,"ch":[7]},{"t":"Bengaluru","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Bengaluru","stop":false,"punct":false,"dep":"pobj","head":6,"ch":[]},{"t":"on","ws":" ","pos":"ADP","tag":"IN","lemma":"on","stop":true,"punct":false,"dep":"prep","head":2,"ch":[10]},{"t":"12","ws":" ","pos":"NUM","tag":"CD","lemma":"12","stop":false,"punct":false,"dep":"nummod","head":10,"ch":[]},{"t":"March","ws":" ","pos":"PROPN","tag":"NNP","lemma":"March","stop":false,"punct":false,"dep":"pobj","head":8,"ch":[9,11]},{"t":"2026","ws":"","pos":"NUM","tag":"CD","lemma":"2026","stop":false,"punct":false,"dep":"nummod","head":10,"ch":[]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":2,"ch":[]}],"chunks":[[0,2],[3,6],[7,8],[9,11]],"ents":[{"s":0,"e":2,"text":"Acme Technologies","label":"ORG","desc":"Companies, agencies, institutions, etc."},{"s":3,"e":4,"text":"Maya","label":"PERSON","desc":"People, including fictional"},{"s":7,"e":8,"text":"Bengaluru","label":"GPE","desc":"Countries, cities, states"},{"s":9,"e":12,"text":"12 March 2026","label":"DATE","desc":"Absolute or relative dates or periods"}]},"Riya joined Acme Robotics in Bengaluru":{"text":"Riya joined Acme Robotics in Bengaluru","toks":[{"t":"Riya","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Riya","stop":false,"punct":false,"dep":"nsubj","head":1,"ch":[]},{"t":"joined","ws":" ","pos":"VERB","tag":"VBD","lemma":"join","stop":false,"punct":false,"dep":"ROOT","head":1,"ch":[0,3,4]},{"t":"Acme","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Acme","stop":false,"punct":false,"dep":"compound","head":3,"ch":[]},{"t":"Robotics","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Robotics","stop":false,"punct":false,"dep":"dobj","head":1,"ch":[2]},{"t":"in","ws":" ","pos":"ADP","tag":"IN","lemma":"in","stop":true,"punct":false,"dep":"prep","head":1,"ch":[5]},{"t":"Bengaluru","ws":"","pos":"PROPN","tag":"NNP","lemma":"Bengaluru","stop":false,"punct":false,"dep":"pobj","head":4,"ch":[]}],"chunks":[[0,1],[2,4],[5,6]],"ents":[{"s":0,"e":1,"text":"Riya","label":"PERSON","desc":"People, including fictional"},{"s":2,"e":4,"text":"Acme Robotics","label":"PERSON","desc":"People, including fictional"},{"s":5,"e":6,"text":"Bengaluru","label":"GPE","desc":"Countries, cities, states"}]},"On 12 March 2026, Riya from Acme Robotics reported that a ₹4,500 device was delivered to Bengaluru.":{"text":"On 12 March 2026, Riya from Acme Robotics reported that a ₹4,500 device was delivered to Bengaluru.","toks":[{"t":"On","ws":" ","pos":"ADP","tag":"IN","lemma":"on","stop":true,"punct":false,"dep":"prep","head":9,"ch":[2]},{"t":"12","ws":" ","pos":"NUM","tag":"CD","lemma":"12","stop":false,"punct":false,"dep":"nummod","head":2,"ch":[]},{"t":"March","ws":" ","pos":"PROPN","tag":"NNP","lemma":"March","stop":false,"punct":false,"dep":"pobj","head":0,"ch":[1,3]},{"t":"2026","ws":"","pos":"NUM","tag":"CD","lemma":"2026","stop":false,"punct":false,"dep":"nummod","head":2,"ch":[]},{"t":",","ws":" ","pos":"PUNCT","tag":",","lemma":",","stop":false,"punct":true,"dep":"punct","head":9,"ch":[]},{"t":"Riya","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Riya","stop":false,"punct":false,"dep":"nsubj","head":9,"ch":[6]},{"t":"from","ws":" ","pos":"ADP","tag":"IN","lemma":"from","stop":true,"punct":false,"dep":"prep","head":5,"ch":[8]},{"t":"Acme","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Acme","stop":false,"punct":false,"dep":"compound","head":8,"ch":[]},{"t":"Robotics","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Robotics","stop":false,"punct":false,"dep":"pobj","head":6,"ch":[7]},{"t":"reported","ws":" ","pos":"VERB","tag":"VBD","lemma":"report","stop":false,"punct":false,"dep":"ROOT","head":9,"ch":[0,4,5,16,19]},{"t":"that","ws":" ","pos":"SCONJ","tag":"IN","lemma":"that","stop":true,"punct":false,"dep":"mark","head":16,"ch":[]},{"t":"a","ws":" ","pos":"DET","tag":"DT","lemma":"a","stop":true,"punct":false,"dep":"det","head":14,"ch":[]},{"t":"₹","ws":"","pos":"SYM","tag":"$","lemma":"₹","stop":false,"punct":false,"dep":"compound","head":13,"ch":[]},{"t":"4,500","ws":" ","pos":"NUM","tag":"CD","lemma":"4,500","stop":false,"punct":false,"dep":"nummod","head":14,"ch":[12]},{"t":"device","ws":" ","pos":"NOUN","tag":"NN","lemma":"device","stop":false,"punct":false,"dep":"nsubjpass","head":16,"ch":[11,13]},{"t":"was","ws":" ","pos":"AUX","tag":"VBD","lemma":"be","stop":true,"punct":false,"dep":"auxpass","head":16,"ch":[]},{"t":"delivered","ws":" ","pos":"VERB","tag":"VBN","lemma":"deliver","stop":false,"punct":false,"dep":"ccomp","head":9,"ch":[10,14,15,17]},{"t":"to","ws":" ","pos":"ADP","tag":"IN","lemma":"to","stop":true,"punct":false,"dep":"prep","head":16,"ch":[18]},{"t":"Bengaluru","ws":"","pos":"PROPN","tag":"NNP","lemma":"Bengaluru","stop":false,"punct":false,"dep":"pobj","head":17,"ch":[]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":9,"ch":[]}],"chunks":[[1,3],[5,6],[7,9],[11,15],[18,19]],"ents":[{"s":1,"e":4,"text":"12 March 2026","label":"DATE","desc":"Absolute or relative dates or periods"},{"s":5,"e":6,"text":"Riya","label":"PERSON","desc":"People, including fictional"},{"s":7,"e":9,"text":"Acme Robotics","label":"ORG","desc":"Companies, agencies, institutions, etc."},{"s":13,"e":14,"text":"4,500","label":"MONEY","desc":"Monetary values, including unit"},{"s":18,"e":19,"text":"Bengaluru","label":"GPE","desc":"Countries, cities, states"}]},"The camera on the Acme phone is excellent.":{"text":"The camera on the Acme phone is excellent.","toks":[{"t":"The","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":1,"ch":[]},{"t":"camera","ws":" ","pos":"NOUN","tag":"NN","lemma":"camera","stop":false,"punct":false,"dep":"nsubj","head":6,"ch":[0,2]},{"t":"on","ws":" ","pos":"ADP","tag":"IN","lemma":"on","stop":true,"punct":false,"dep":"prep","head":1,"ch":[5]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":5,"ch":[]},{"t":"Acme","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Acme","stop":false,"punct":false,"dep":"compound","head":5,"ch":[]},{"t":"phone","ws":" ","pos":"NOUN","tag":"NN","lemma":"phone","stop":false,"punct":false,"dep":"pobj","head":2,"ch":[3,4]},{"t":"is","ws":" ","pos":"AUX","tag":"VBZ","lemma":"be","stop":true,"punct":false,"dep":"ROOT","head":6,"ch":[1,7,8]},{"t":"excellent","ws":"","pos":"ADJ","tag":"JJ","lemma":"excellent","stop":false,"punct":false,"dep":"acomp","head":6,"ch":[]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":6,"ch":[]}],"chunks":[[0,2],[3,6]],"ents":[{"s":4,"e":5,"text":"Acme","label":"ORG","desc":"Companies, agencies, institutions, etc."}]},"Battery life became poor after two weeks.":{"text":"Battery life became poor after two weeks.","toks":[{"t":"Battery","ws":" ","pos":"NOUN","tag":"NN","lemma":"battery","stop":false,"punct":false,"dep":"compound","head":1,"ch":[]},{"t":"life","ws":" ","pos":"NOUN","tag":"NN","lemma":"life","stop":false,"punct":false,"dep":"nsubj","head":2,"ch":[0]},{"t":"became","ws":" ","pos":"VERB","tag":"VBD","lemma":"become","stop":true,"punct":false,"dep":"ROOT","head":2,"ch":[1,3,4,7]},{"t":"poor","ws":" ","pos":"ADJ","tag":"JJ","lemma":"poor","stop":false,"punct":false,"dep":"acomp","head":2,"ch":[]},{"t":"after","ws":" ","pos":"ADP","tag":"IN","lemma":"after","stop":true,"punct":false,"dep":"prep","head":2,"ch":[6]},{"t":"two","ws":" ","pos":"NUM","tag":"CD","lemma":"two","stop":true,"punct":false,"dep":"nummod","head":6,"ch":[]},{"t":"weeks","ws":"","pos":"NOUN","tag":"NNS","lemma":"week","stop":false,"punct":false,"dep":"pobj","head":4,"ch":[5]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":2,"ch":[]}],"chunks":[[0,2],[5,7]],"ents":[{"s":5,"e":7,"text":"two weeks","label":"DATE","desc":"Absolute or relative dates or periods"}]},"Riya returned the device in Bengaluru.":{"text":"Riya returned the device in Bengaluru.","toks":[{"t":"Riya","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Riya","stop":false,"punct":false,"dep":"nsubj","head":1,"ch":[]},{"t":"returned","ws":" ","pos":"VERB","tag":"VBD","lemma":"return","stop":false,"punct":false,"dep":"ROOT","head":1,"ch":[0,3,4,6]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":3,"ch":[]},{"t":"device","ws":" ","pos":"NOUN","tag":"NN","lemma":"device","stop":false,"punct":false,"dep":"dobj","head":1,"ch":[2]},{"t":"in","ws":" ","pos":"ADP","tag":"IN","lemma":"in","stop":true,"punct":false,"dep":"prep","head":1,"ch":[5]},{"t":"Bengaluru","ws":"","pos":"PROPN","tag":"NNP","lemma":"Bengaluru","stop":false,"punct":false,"dep":"pobj","head":4,"ch":[]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":1,"ch":[]}],"chunks":[[0,1],[2,4],[5,6]],"ents":[{"s":0,"e":1,"text":"Riya","label":"PERSON","desc":"People, including fictional"},{"s":5,"e":6,"text":"Bengaluru","label":"GPE","desc":"Countries, cities, states"}]},"The screen is bright but the speaker is weak.":{"text":"The screen is bright but the speaker is weak.","toks":[{"t":"The","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":1,"ch":[]},{"t":"screen","ws":" ","pos":"NOUN","tag":"NN","lemma":"screen","stop":false,"punct":false,"dep":"nsubj","head":2,"ch":[0]},{"t":"is","ws":" ","pos":"AUX","tag":"VBZ","lemma":"be","stop":true,"punct":false,"dep":"ROOT","head":2,"ch":[1,3,4,7]},{"t":"bright","ws":" ","pos":"ADJ","tag":"JJ","lemma":"bright","stop":false,"punct":false,"dep":"acomp","head":2,"ch":[]},{"t":"but","ws":" ","pos":"CCONJ","tag":"CC","lemma":"but","stop":true,"punct":false,"dep":"cc","head":2,"ch":[]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":6,"ch":[]},{"t":"speaker","ws":" ","pos":"NOUN","tag":"NN","lemma":"speaker","stop":false,"punct":false,"dep":"nsubj","head":7,"ch":[5]},{"t":"is","ws":" ","pos":"AUX","tag":"VBZ","lemma":"be","stop":true,"punct":false,"dep":"conj","head":2,"ch":[6,8,9]},{"t":"weak","ws":"","pos":"ADJ","tag":"JJ","lemma":"weak","stop":false,"punct":false,"dep":"acomp","head":7,"ch":[]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":7,"ch":[]}],"chunks":[[0,2],[5,7]],"ents":[]},"Acme support replaced the battery on 12 March 2026.":{"text":"Acme support replaced the battery on 12 March 2026.","toks":[{"t":"Acme","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Acme","stop":false,"punct":false,"dep":"compound","head":1,"ch":[]},{"t":"support","ws":" ","pos":"NOUN","tag":"NN","lemma":"support","stop":false,"punct":false,"dep":"nsubj","head":2,"ch":[0]},{"t":"replaced","ws":" ","pos":"VERB","tag":"VBD","lemma":"replace","stop":false,"punct":false,"dep":"ROOT","head":2,"ch":[1,4,5,9]},{"t":"the","ws":" ","pos":"DET","tag":"DT","lemma":"the","stop":true,"punct":false,"dep":"det","head":4,"ch":[]},{"t":"battery","ws":" ","pos":"NOUN","tag":"NN","lemma":"battery","stop":false,"punct":false,"dep":"dobj","head":2,"ch":[3]},{"t":"on","ws":" ","pos":"ADP","tag":"IN","lemma":"on","stop":true,"punct":false,"dep":"prep","head":2,"ch":[7]},{"t":"12","ws":" ","pos":"NUM","tag":"CD","lemma":"12","stop":false,"punct":false,"dep":"nummod","head":7,"ch":[]},{"t":"March","ws":" ","pos":"PROPN","tag":"NNP","lemma":"March","stop":false,"punct":false,"dep":"pobj","head":5,"ch":[6,8]},{"t":"2026","ws":"","pos":"NUM","tag":"CD","lemma":"2026","stop":false,"punct":false,"dep":"nummod","head":7,"ch":[]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":2,"ch":[]}],"chunks":[[0,2],[3,5],[6,8]],"ents":[{"s":6,"e":9,"text":"12 March 2026","label":"DATE","desc":"Absolute or relative dates or periods"}]},"Maya ate an apple for lunch.":{"text":"Maya ate an apple for lunch.","toks":[{"t":"Maya","ws":" ","pos":"PROPN","tag":"NNP","lemma":"Maya","stop":false,"punct":false,"dep":"nsubj","head":1,"ch":[]},{"t":"ate","ws":" ","pos":"VERB","tag":"VBD","lemma":"eat","stop":false,"punct":false,"dep":"ROOT","head":1,"ch":[0,3,6]},{"t":"an","ws":" ","pos":"DET","tag":"DT","lemma":"an","stop":true,"punct":false,"dep":"det","head":3,"ch":[]},{"t":"apple","ws":" ","pos":"NOUN","tag":"NN","lemma":"apple","stop":false,"punct":false,"dep":"dobj","head":1,"ch":[2,4]},{"t":"for","ws":" ","pos":"ADP","tag":"IN","lemma":"for","stop":true,"punct":false,"dep":"prep","head":3,"ch":[5]},{"t":"lunch","ws":"","pos":"NOUN","tag":"NN","lemma":"lunch","stop":false,"punct":false,"dep":"pobj","head":4,"ch":[]},{"t":".","ws":"","pos":"PUNCT","tag":".","lemma":".","stop":false,"punct":true,"dep":"punct","head":1,"ch":[]}],"chunks":[[0,1],[2,4],[5,6]],"ents":[]}},"explain":{"pos":{"PROPN":"proper noun","VERB":"verb","DET":"determiner","ADJ":"adjective","NOUN":"noun","ADP":"adposition","PUNCT":"punctuation","AUX":"auxiliary","PRON":"pronoun","ADV":"adverb","CCONJ":"coordinating conjunction","PART":"particle","NUM":"numeral","SCONJ":"subordinating conjunction","SYM":"symbol"},"tag":{"NNP":"noun, proper singular","VBD":"verb, past tense","DT":"determiner","JJ":"adjective (English), other noun-modifier (Chinese)","NN":"noun, singular or mass","IN":"conjunction, subordinating or preposition","VBZ":"verb, 3rd person singular present",".":"punctuation mark, sentence closer","PRP":"pronoun, personal","VBP":"verb, non-3rd person singular present","VB":"verb, base form","RB":"adverb","NNS":"noun, plural","CC":"conjunction, coordinating","POS":"possessive ending","CD":"cardinal number",",":"punctuation mark, comma","$":"symbol, currency","VBN":"verb, past participle"},"dep":{"nsubj":"nominal subject","ROOT":"root","det":"determiner","amod":"adjectival modifier","dobj":"direct object","prep":"prepositional modifier","pobj":"object of preposition","punct":"punctuation","acomp":"adjectival complement","compound":"compound","npadvmod":"noun phrase as adverbial modifier","advmod":"adverbial modifier","cc":"coordinating conjunction","conj":"conjunct","poss":"possession modifier","case":"case marking","nummod":"numeric modifier","mark":"marker","nsubjpass":"nominal subject (passive)","auxpass":"auxiliary (passive)","ccomp":"clausal complement"},"ent":{"ORG":"Companies, agencies, institutions, etc.","DATE":"Absolute or relative dates or periods","PERSON":"People, including fictional","GPE":"Countries, cities, states","MONEY":"Monetary values, including unit"}},"sk_stop":["a","about","above","across","after","afterwards","again","against","all","almost","alone","along","already","also","although","always","am","among","amongst","amoungst","amount","an","and","another","any","anyhow","anyone","anything","anyway","anywhere","are","around","as","at","back","be","became","because","become","becomes","becoming","been","before","beforehand","behind","being","below","beside","besides","between","beyond","bill","both","bottom","but","by","call","can","cannot","cant","co","con","could","couldnt","cry","de","describe","detail","do","done","down","due","during","each","eg","eight","either","eleven","else","elsewhere","empty","enough","etc","even","ever","every","everyone","everything","everywhere","except","few","fifteen","fifty","fill","find","fire","first","five","for","former","formerly","forty","found","four","from","front","full","further","get","give","go","had","has","hasnt","have","he","hence","her","here","hereafter","hereby","herein","hereupon","hers","herself","him","himself","his","how","however","hundred","i","ie","if","in","inc","indeed","interest","into","is","it","its","itself","keep","last","latter","latterly","least","less","ltd","made","many","may","me","meanwhile","might","mill","mine","more","moreover","most","mostly","move","much","must","my","myself","name","namely","neither","never","nevertheless","next","nine","no","nobody","none","noone","nor","not","nothing","now","nowhere","of","off","often","on","once","one","only","onto","or","other","others","otherwise","our","ours","ourselves","out","over","own","part","per","perhaps","please","put","rather","re","same","see","seem","seemed","seeming","seems","serious","several","she","should","show","side","since","sincere","six","sixty","so","some","somehow","someone","something","sometime","sometimes","somewhere","still","such","system","take","ten","than","that","the","their","them","themselves","then","thence","there","thereafter","thereby","therefore","therein","thereupon","these","they","thick","thin","third","this","those","though","three","through","throughout","thru","thus","to","together","too","top","toward","towards","twelve","twenty","two","un","under","until","up","upon","us","very","via","was","we","well","were","what","whatever","when","whence","whenever","where","whereafter","whereas","whereby","wherein","whereupon","wherever","whether","which","while","whither","who","whoever","whole","whom","whose","why","will","with","within","without","would","yet","you","your","yours","yourself","yourselves"]};
+</script>
+<script>
+(function(){
+"use strict";
+/* ---------- helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+function el(tag,attrs,...kids){
+  const n=document.createElement(tag);
+  if(attrs)for(const k in attrs){
+    const v=attrs[k]; if(v==null||v===false)continue;
+    if(k==="class")n.className=v; else if(k==="html")n.innerHTML=v;
+    else if(k.startsWith("on"))n.addEventListener(k.slice(2),v);
+    else if(k==="style")n.style.cssText=v; else n.setAttribute(k,v===true?"":v);
+  }
+  kids.flat().forEach(c=>{if(c==null||c===false)return;n.append(c.nodeType?c:document.createTextNode(c))});
+  return n;
+}
+function tile(txt,cls,title){return el("span",{class:"tile"+(cls?" "+cls:""),title},txt)}
+let uid=0;const nid=p=>p+(++uid);
+const SVGNS="http://www.w3.org/2000/svg";
+function sv(tag,attrs,...kids){const n=document.createElementNS(SVGNS,tag);if(attrs)for(const k in attrs)if(attrs[k]!=null)n.setAttribute(k,attrs[k]);kids.flat().forEach(c=>{if(c!=null)n.append(c.nodeType?c:document.createTextNode(c))});return n}
+
+const D=window.__DATA__;
+const S=t=>D.sent[t];
+const SKSTOP=new Set(D.sk_stop);
+const EX=D.explain;
+
+function labShell(host,title,sub){
+  host.append(el("header",null,el("b",null,title),el("span",null,sub)));
+  const body=el("div",{class:"body"});host.append(body);return body;
+}
+function presetChips(list,onPick,label,first){
+  const w=el("div",{class:"chips",role:"group","aria-label":label||"Examples"});
+  list.forEach(([name,val],i)=>{const b=el("button",{type:"button",class:"chip","aria-pressed":i===(first||0)?"true":"false"},name);b.onclick=()=>{$$(".chip",w).forEach(x=>x.setAttribute("aria-pressed",x===b));onPick(val)};w.append(b)});
+  return w;
+}
+function seg(items,cur,onPick,label){
+  const w=el("div",{class:"seg",role:"group","aria-label":label});
+  items.forEach(([k,t])=>{const b=el("button",{type:"button","aria-pressed":k===cur?"true":"false"},t);b.onclick=()=>{$$("button",w).forEach(x=>x.setAttribute("aria-pressed",x===b));onPick(k)};w.append(b)});
+  return w;
+}
+function makeTabs(host,items,label){
+  const id=nid("tb");const list=el("div",{role:"tablist","aria-label":label});
+  const panels=[],btns=[];
+  items.forEach((it,i)=>{
+    const b=el("button",{role:"tab",id:id+"t"+i,"aria-controls":id+"p"+i,"aria-selected":i===0?"true":"false",tabindex:i===0?"0":"-1",type:"button"},it.label);
+    const p=el("div",{role:"tabpanel",id:id+"p"+i,"aria-labelledby":id+"t"+i,hidden:i!==0});
+    it.render(p);btns.push(b);panels.push(p);list.append(b);
+    b.addEventListener("click",()=>sel(i,true));
+    b.addEventListener("keydown",e=>{let n=null;if(e.key==="ArrowRight")n=(i+1)%items.length;else if(e.key==="ArrowLeft")n=(i-1+items.length)%items.length;else if(e.key==="Home")n=0;else if(e.key==="End")n=items.length-1;if(n!==null){e.preventDefault();sel(n,true)}});
+  });
+  function sel(n,f){btns.forEach((b,i)=>{b.setAttribute("aria-selected",i===n);b.tabIndex=i===n?0:-1;panels[i].hidden=i!==n});if(f)btns[n].focus()}
+  host.append(list,...panels);
+}
+const words=(s,a,b)=>s.toks.slice(a,b).map(t=>t.t).join(" ");
+function headIdx(s,[a,b]){for(let i=a;i<b;i++){const h=s.toks[i].head;if(h<a||h>=b||h===i)return i}return b-1}
+function sentText(s){return s.toks.map(t=>t.t+t.ws).join("").trim()}
+
+/* ---------- nav + scrollspy ---------- */
+const secs=$$("section.s[data-title]");
+secs.forEach(s=>{
+  $("#railList").append(el("li",null,el("a",{href:"#"+s.id,"data-t":s.id},s.dataset.title)));
+  $("#mtocList").append(el("li",null,el("a",{href:"#"+s.id,onclick:()=>{$(".mtoc details").open=false}},s.dataset.title)));
+});
+const links=$$("#railList a");
+function spy(){
+  let cur=null;const y=window.scrollY+window.innerHeight*0.3;
+  secs.forEach(s=>{if(s.offsetTop<=y)cur=s.id});
+  links.forEach(a=>a.getAttribute("data-t")===cur?a.setAttribute("aria-current","true"):a.removeAttribute("aria-current"));
+  const m=$("main"),h=m.offsetHeight-window.innerHeight;
+  $("#progBar").style.width=Math.max(0,Math.min(100,(window.scrollY-m.offsetTop)/Math.max(1,h)*100))+"%";
+}
+window.addEventListener("scroll",spy,{passive:true});window.addEventListener("resize",spy);spy();
+
+/* ---------- annotated sentence renderer ---------- */
+const LAYER_NAMES={words:"Words",pos:"POS tags",chunks:"Noun chunks",ents:"Entities"};
+function annotate(s,layer,hiIdx){
+  const w=el("div",{class:"ann"});
+  const toks=s.toks;
+  const col=(i,lbl,cls)=>el("div",{class:"acol"},tile(toks[i].t,cls||(i===hiIdx?"head":"")),el("span",{class:"lbl"},lbl||""));
+  if(layer==="words"){toks.forEach((t,i)=>w.append(el("div",{class:"acol"},tile(t.t,i===hiIdx?"head":""))));return w}
+  if(layer==="pos"){toks.forEach((t,i)=>w.append(col(i,t.pos)));return w}
+  const spans=layer==="chunks"?s.chunks.map(([a,b])=>({a,b,cap:"NP",h:headIdx(s,[a,b])})):s.ents.map(e=>({a:e.s,b:e.e,cap:e.label,h:-1,ent:true}));
+  let i=0;
+  while(i<toks.length){
+    const sp=spans.find(x=>x.a===i);
+    if(sp){
+      const inner=el("div",{class:"in"});
+      for(let k=sp.a;k<sp.b;k++)inner.append(tile(toks[k].t,k===sp.h?"head":"",k===sp.h?"head word of the chunk":null));
+      w.append(el("div",{class:"grp"+(sp.ent?" ent":"")},inner,el("span",{class:"cap",title:sp.ent?EX.ent[sp.cap]:"noun chunk"},sp.cap)));
+      i=sp.b;
+    }else{w.append(el("div",{class:"acol"},tile(toks[i].t),el("span",{class:"lbl"},"")));i++}
+  }
+  return w;
+}
+function layerNote(s,layer){
+  if(layer==="words")return"A plain sequence of tokens. Nothing here says which word is the product or what describes it.";
+  if(layer==="pos")return"Every token gets a grammatical role: nouns name things, adjectives describe them, verbs act.";
+  if(layer==="chunks")return s.chunks.length?`Noun chunks group related words: ${s.chunks.map(c=>"“"+words(s,c[0],c[1])+"”").join(", ")}. The filled tile is each chunk's head word.`:"No noun chunks found in this sentence.";
+  return s.ents.length?`Entities found: ${s.ents.map(e=>`“${e.text}” (${e.label})`).join(", ")}.`:"No entities found. Not every sentence mentions one.";
+}
+function makeLens(host,o){
+  const layers=o.layers||["words","pos","chunks","ents"];
+  let cur=o.sents[0],layer=o.layer||layers[0];
+  const view=el("div",{"aria-live":"polite",style:"min-height:96px"}),note=el("p",{class:o.hero?"strip-note":"mini"}),extra=el("div");
+  const chips=presetChips(o.sents.map(t=>[t,t]),t=>{cur=t;draw()},"Sentences");
+  const sg=seg(layers.map(k=>[k,LAYER_NAMES[k]]),layer,k=>{layer=k;draw()},"Layer");
+  sg.style.marginTop="14px";sg.style.marginBottom="14px";if(o.hero)sg.style.marginBottom="18px"
+  host.append(chips,sg,view,note,extra);
+  function draw(){
+    const s=S(cur);view.replaceChildren(annotate(s,layer));note.textContent=layerNote(s,layer);
+    if(o.entTable){
+      extra.replaceChildren(layer==="ents"?entTable(s):"");
+    }
+  }
+  draw();
+}
+function entTable(s){
+  if(!s.ents.length)return el("p",{class:"empty",style:"margin-top:12px"},"No entities found in this sentence.");
+  return el("div",{class:"tw",style:"margin:14px 0 0"},el("table",{class:"tbl"},el("thead",null,el("tr",null,el("th",null,"entity"),el("th",null,"label"),el("th",null,"description"))),
+    el("tbody",null,s.ents.map(e=>el("tr",null,el("td",{class:"m"},e.text),el("td",{class:"m"},e.label),el("td",null,e.desc))))));
+}
+
+/* ---------- hero lens ---------- */
+makeLens($("#heroLens"),{sents:["Apple released a new phone in September","The new phone has an excellent camera.","The camera on the phone is excellent."],hero:true,layer:"words"});
+
+/* ---------- "book" in context ---------- */
+(function(){
+  const body=labShell($("#bookLab"),"Same word, different role","spaCy's POS tags for book in two sentences");
+  const g=el("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px"});
+  ["I book a ticket","Read the book"].forEach(t=>{
+    const s=S(t),i=s.toks.findIndex(x=>x.t==="book");
+    g.append(el("div",{class:"out",style:"margin:0"},el("h4",null,"“"+t+"”"),annotate(s,"pos",i),el("p",{class:"mini"},`book is tagged ${s.toks[i].pos} (${EX.pos[s.toks[i].pos]}) here.`)));
+  });
+  body.append(g);
+})();
+
+/* ---------- POS inspector ---------- */
+(function(){
+  const body=labShell($("#posLab"),"Doc and Token inspector","Select a token to see its attributes");
+  const P=["Maya bought a reliable laptop from Acme Technologies yesterday.","The support team responded quickly","Maya ordered the lightweight wireless keyboard","The new battery in this compact phone lasts all day"];
+  let cur=P[0],view="cards",sel=0,filt=null;
+  const chips=presetChips(P.map(t=>[t,t]),t=>{cur=t;sel=0;filt=null;draw()},"Sentences");
+  const meta=el("p",{class:"mini",style:"margin:12px 0 0"}),area=el("div",{style:"margin-top:12px"}),det=el("div"),legend=el("div",{class:"chips"});
+  const sg=seg([["cards","Cards"],["table","Table"]],view,k=>{view=k;draw()},"View");sg.style.marginTop="14px";
+  body.append(chips,sg,meta,legend,area,det);
+  const A=(b,v,x)=>el("div",null,el("b",null,b),el("span",null,String(v)),x?el("small",null,x):null);
+  function draw(){
+    const s=S(cur),toks=s.toks;
+    meta.textContent=`Doc type: <class 'spacy.tokens.doc.Doc'> · Number of tokens: ${toks.length}`;
+    const tags=[...new Set(toks.map(t=>t.pos))];
+    legend.replaceChildren(...tags.map(tg=>{const b=el("button",{type:"button",class:"chip","aria-pressed":filt===tg?"true":"false",title:EX.pos[tg]},tg);b.onclick=()=>{filt=filt===tg?null:tg;draw()};return b}));
+    if(view==="cards"){
+      const w=el("div",{class:"ann",role:"group","aria-label":"Tokens"});
+      toks.forEach((t,i)=>{
+        const b=el("button",{type:"button",class:"pos-btn"+(filt&&filt!==t.pos?" dim":""),"aria-pressed":i===sel?"true":"false","aria-label":`${t.t}, ${t.pos}`},tile(t.t,i===sel?"sel head":""),el("span",{class:"lbl",style:"font:700 .72rem var(--sans);color:var(--moss)"},t.pos));
+        b.onclick=()=>{sel=i;draw()};w.append(b);
+      });
+      area.replaceChildren(w);
+    }else{
+      area.replaceChildren(el("div",{class:"tw",style:"margin:0"},el("table",{class:"tbl"},el("thead",null,el("tr",null,["text","pos_","tag_","lemma_","is_stop","is_punct"].map(h=>el("th",null,h)))),
+        el("tbody",null,toks.map((t,i)=>el("tr",{style:filt&&filt!==t.pos?"opacity:.35":null},[t.t,t.pos,t.tag,t.lemma,t.stop?"True":"False",t.punct?"True":"False"].map(v=>el("td",{class:"m"},v))))))));
+    }
+    const t=toks[sel];
+    det.replaceChildren(el("div",{class:"dattr"},A("text",t.t),A("pos_",t.pos,EX.pos[t.pos]),A("tag_",t.tag,EX.tag[t.tag]),A("lemma_",t.lemma),A("is_stop",t.stop?"True":"False"),A("is_punct",t.punct?"True":"False")),
+      el("p",{class:"mini"},"Highlight a tag above to find every token with that coarse category. Descriptions come from spacy.explain."));
+  }
+  draw();
+})();
+
+/* ---------- chunk lens ---------- */
+(function(){
+  const body=labShell($("#chunkLab"),"Noun chunk lens","The filled tile is each chunk's head word");
+  makeLens(body,{sents:["The new phone has a powerful camera.","Customers praised the battery life and screen quality.","Maya contacted the delivery support team.","Maya ordered the lightweight wireless keyboard"],layers:["words","pos","chunks"],layer:"chunks"});
+  // default layer button state handled in makeLens
+})();
+
+/* ---------- dependency viewer ---------- */
+(function(){
+  const body=labShell($("#depLab"),"Dependency explorer","Arrows run from each head to its dependent");
+  const P=["Maya reviewed the new laptop.","The small dog chased the ball.","Maya bought a reliable laptop from Acme Technologies yesterday."];
+  let cur=P[0],view="diagram",sel=null;
+  const chips=presetChips(P.map(t=>[t,t]),t=>{cur=t;sel=null;draw()},"Sentences");
+  const sg=seg([["diagram","Diagram"],["table","Table"]],view,k=>{view=k;draw()},"View");sg.style.marginTop="14px";
+  const area=el("div",{style:"margin-top:14px"}),det=el("p",{class:"explain",style:"margin-top:12px","aria-live":"polite"});
+  body.append(chips,sg,area,det);
+  function svgFor(s){
+    const T=s.toks,n=T.length,gap=14;
+    const ws=T.map(t=>Math.max(66,t.t.length*9.6+26));
+    const xs=[];let x=16;ws.forEach(w=>{xs.push(x);x+=w+gap});const W=x-gap+16;
+    const cx=i=>xs[i]+ws[i]/2;
+    let maxD=1;T.forEach((t,i)=>{if(t.head!==i)maxD=Math.max(maxD,Math.abs(i-t.head))});
+    const hOf=d=>Math.min(250,26+d*24);
+    const top=hOf(maxD)+46,y0=top,H=y0+74;
+    const svg=sv("svg",{viewBox:`0 0 ${W} ${H}`,width:W,height:H,role:"group","aria-label":"Dependency diagram: "+sentText(s)});
+    const rel=new Set();if(sel!==null){rel.add(sel);T.forEach((t,i)=>{if(i===sel||t.head===sel&&i!==sel)rel.add(i)})}
+    T.forEach((t,i)=>{
+      const hi=sel!==null&&(i===sel||t.head===sel);
+      if(t.head===i){
+        const x0=cx(i),hiR=sel!==null&&i===sel;
+        svg.append(sv("line",{x1:x0,y1:y0-44,x2:x0,y2:y0-9,class:"arc"+(hiR?" hi":(sel!==null?" lo":""))}),sv("polygon",{points:`${x0-5},${y0-10} ${x0+5},${y0-10} ${x0},${y0-1}`,class:"ah"+(hiR?" hi":"")}),sv("text",{x:x0,y:y0-50,"text-anchor":"middle",class:"al"+(hiR?" hi":"")},"ROOT"));
+        return;
+      }
+      const a=cx(t.head),b=cx(i),d=Math.abs(i-t.head),h=hOf(d),dir=b>a?1:-1;
+      const sx=a+dir*8,ex=b-dir*0;
+      const cls=sel===null?"":(hi?" hi":" lo");
+      svg.append(sv("path",{d:`M${sx},${y0} C${sx},${y0-h} ${ex},${y0-h} ${ex},${y0-9}`,class:"arc"+cls}),
+        sv("polygon",{points:`${ex-5},${y0-10} ${ex+5},${y0-10} ${ex},${y0-1}`,class:"ah"+(hi?" hi":"")}),
+        sv("text",{x:(sx+ex)/2,y:y0-h*0.75-3,"text-anchor":"middle",class:"al"+(hi?" hi":""),opacity:sel!==null&&!hi?.35:1},t.dep));
+    });
+    T.forEach((t,i)=>{
+      const g=sv("g",{class:"dg"+(i===sel?" sel":""),tabindex:0,role:"button","aria-label":`${t.t}, ${t.dep}, head ${T[t.head].t}`,"aria-pressed":i===sel});
+      g.append(sv("rect",{class:"tw",x:xs[i],y:y0,width:ws[i],height:34,rx:4}),sv("text",{class:"tt",x:cx(i),y:y0+22,"text-anchor":"middle"},t.t),sv("text",{class:"pl",x:cx(i),y:y0+54,"text-anchor":"middle"},t.pos));
+      g.addEventListener("click",()=>{sel=sel===i?null:i;draw()});
+      g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();sel=sel===i?null:i;draw();setTimeout(()=>{const gs=$$(".dg",area);if(gs[i])gs[i].focus()},0)}});
+      svg.append(g);
+    });
+    return svg;
+  }
+  function draw(){
+    const s=S(cur),T=s.toks;
+    if(view==="diagram"){area.replaceChildren(el("div",{class:"depwrap"},svgFor(s)))}
+    else{
+      area.replaceChildren(el("div",{class:"tw",style:"margin:0"},el("table",{class:"tbl"},el("thead",null,el("tr",null,["token","pos","dependency","head","children"].map(h=>el("th",null,h)))),
+        el("tbody",null,T.map((t,i)=>el("tr",{style:sel!==null&&sel!==i&&T[sel].head!==i&&t.head!==sel?"opacity:.4":null},[t.t,t.pos,t.dep,T[t.head].t,"["+t.ch.map(c=>T[c].t).join(", ")+"]"].map(v=>el("td",{class:"m"},v))))))));
+    }
+    if(sel===null)det.textContent="Select a token to see its head, its dependency label and its children.";
+    else{const t=T[sel],kids=t.ch.map(c=>T[c].t);
+      det.replaceChildren(t.head===sel?el("span",null,el("b",null,t.t)," is the ROOT of the sentence, so its head is itself."):el("span",null,el("b",null,t.t)," is ",el("code",null,t.dep)," ("+(EX.dep[t.dep]||"")+") of its head ",el("b",null,T[t.head].t),". "),
+        kids.length?el("span",null," Children: "+kids.join(", ")+"."):el("span",null," It has no children."));}
+  }
+  draw();
+})();
+
+/* ---------- NER lens ---------- */
+(function(){
+  const body=labShell($("#entLab"),"Entity viewer","Spans and labels predicted by en_core_web_sm");
+  makeLens(body,{sents:["Acme Technologies shipped Maya's laptop to Bengaluru on 12 March 2026.","Riya joined Acme Robotics in Bengaluru","Apple released a new phone in September","Maya ate an apple for lunch.","On 12 March 2026, Riya from Acme Robotics reported that a ₹4,500 device was delivered to Bengaluru."],layers:["words","pos","ents"],layer:"ents",entTable:true});
+})();
+
+/* ---------- reveals ---------- */
+(function(){
+  function reveal(host,label,build){
+    const rv=el("div",{class:"rv","aria-live":"polite"});
+    const b=el("button",{type:"button",class:"btn"},label);
+    b.onclick=()=>{const open=!rv.classList.contains("show");if(open&&!rv.childNodes.length)build(rv);rv.classList.toggle("show",open);b.textContent=open?"Hide spaCy's answer":label};
+    host.append(b,rv);
+  }
+  reveal($("#rev1"),"Reveal spaCy's noun chunks",rv=>{
+    const s=S("The new battery in this compact phone lasts all day");
+    rv.append(el("p",{class:"mini",style:"margin:0 0 8px"},"Predict first, then compare. spaCy's POS tags and noun chunks for the sentence:"),annotate(s,"pos"),annotate(s,"chunks"),
+      el("div",{class:"call warn",style:"max-width:none"},el("strong",{class:"t"},"A real parser difference"),el("p",null,"In this run spaCy tags ",el("code",null,"lasts")," as a NOUN, so its second chunk is “this compact phone lasts” instead of just “this compact phone”. The first chunk, “The new battery”, has battery as its head. ",el("code",null,"doc.noun_chunks")," returns noun phrases only, so there is no verb phrase to compare with the AI's answer. Parser output depends on the model and can be wrong, which is why you validate against it and do not treat it as truth.")));
+  });
+  reveal($("#rev2"),"Reveal spaCy's entities",rv=>{
+    const s=S("On 12 March 2026, Riya from Acme Robotics reported that a ₹4,500 device was delivered to Bengaluru.");
+    rv.append(annotate(s,"ents"),entTable(s),el("p",{class:"mini"},"Notice that the MONEY span is “4,500” without the ₹ symbol, so currency formatting affects which characters land inside a span. Compare every row with the AI's table before trusting either."));
+  });
+})();
+
+/* ---------- TF-IDF engine ---------- */
+function skTokenize(doc){return (doc.toLowerCase().match(/(?<![\p{L}\p{N}_])[\p{L}\p{N}_]{2,}(?![\p{L}\p{N}_])/gu)||[])}
+function tfidfCompute(docs,stopSet){
+  const toks=docs.map(d=>skTokenize(d).filter(t=>!(stopSet&&stopSet.has(t))));
+  const vocab=[...new Set(toks.flat())].sort();
+  const idx=new Map(vocab.map((t,i)=>[t,i]));const n=docs.length;
+  const counts=toks.map(ts=>{const r=new Array(vocab.length).fill(0);ts.forEach(t=>r[idx.get(t)]++);return r});
+  const df=vocab.map((_,j)=>counts.reduce((a,r)=>a+(r[j]>0?1:0),0));
+  const idf=df.map(d=>Math.log((1+n)/(1+d))+1);
+  const raw=counts.map(r=>r.map((c,j)=>c*idf[j]));
+  const norm=raw.map(r=>Math.sqrt(r.reduce((a,v)=>a+v*v,0)));
+  const tfidf=raw.map((r,i)=>r.map(v=>norm[i]?v/norm[i]:0));
+  return{vocab,counts,df,idf,raw,norm,tfidf,n};
+}
+function tfLab(host,title,sub,docs0,stop0,dec){
+  const body=labShell(host,title,sub);const id=nid("tf");
+  const ta=el("textarea",{id,rows:String(Math.min(7,docs0.length+1))});ta.value=docs0.join("\n");
+  const o={mode:"tfidf",stop:stop0};let selC=null;
+  const sg=seg([["tfidf","TF-IDF weights"],["bow","Bag of Words counts"]],"tfidf",k=>{o.mode=k;draw()},"Matrix type");
+  const sc=el("input",{type:"checkbox"});sc.checked=stop0;sc.onchange=()=>{o.stop=sc.checked;selC=null;draw()};
+  const opts=el("div",{class:"opts"},el("label",null,sc,'Remove English stop words (stop_words="english")'));
+  const shape=el("p",{class:"mini",style:"margin:10px 0 6px",role:"status"}),mat=el("div",{class:"mat",tabindex:"0","aria-label":"Document-term matrix"}),exp=el("div",{class:"explain","aria-live":"polite"}),bars=el("div");
+  body.append(el("label",{class:"f",for:id},"Reviews, one per line (edit freely)"),ta,el("div",{style:"margin-top:12px"},sg),opts,shape,mat,exp,bars);
+  function draw(){
+    const docs=ta.value.split("\n").map(x=>x.trim()).filter(Boolean);
+    if(!docs.length){shape.textContent="";mat.replaceChildren(el("p",{class:"empty",style:"padding:12px"},"Add at least one review."));exp.replaceChildren();bars.replaceChildren();return}
+    const r=tfidfCompute(docs,o.stop?SKSTOP:null);
+    if(!r.vocab.length){shape.textContent="";mat.replaceChildren(el("p",{class:"empty",style:"padding:12px"},"Every word was removed. Turn off stop-word removal or add more text."));exp.replaceChildren();bars.replaceChildren();return}
+    shape.textContent=`Matrix shape: (${docs.length}, ${r.vocab.length}). Rows are reviews, columns are vocabulary terms. Select a cell to see how it was computed.`;
+    const vals=o.mode==="bow"?r.counts:r.tfidf;const mx=Math.max(...vals.flat(),1e-9);
+    if(!selC||selC[0]>=docs.length||selC[1]>=r.vocab.length){let f=null;for(let i=0;i<docs.length&&!f;i++)for(let j=0;j<r.vocab.length;j++)if(r.counts[i][j]>0){f=[i,j];break}selC=f||[0,0]}
+    const thead=el("thead",null,el("tr",null,el("th",null,""),...r.vocab.map(v=>el("th",null,v))));
+    const tbody=el("tbody",null,vals.map((row,i)=>el("tr",null,el("th",{scope:"row",title:docs[i]},"Review "+(i+1)),...row.map((v,j)=>{
+      const a=o.mode==="bow"?(v/mx)*0.6:(v/mx)*0.85;
+      const b=el("button",{type:"button","aria-pressed":selC[0]===i&&selC[1]===j?"true":"false","aria-label":`Review ${i+1}, ${r.vocab[j]}: ${o.mode==="bow"?v:v.toFixed(dec)}`,style:`background:rgba(163,22,31,${v>0?a.toFixed(3):0});color:${v>0&&a>0.42?"#fff":"var(--ink)"}`},o.mode==="bow"?String(v):(v===0?"0":v.toFixed(dec)));
+      b.onclick=()=>{selC=[i,j];draw()};
+      return el("td",{class:v===0?"z":""},b);
+    }))));
+    mat.replaceChildren(el("table",null,thead,tbody));
+    // explain
+    const [i,j]=selC,term=r.vocab[j],c=r.counts[i][j];
+    const f=x=>x.toFixed(3);
+    if(c===0){exp.replaceChildren(el("p",{style:"margin:0"},el("b",null,`“${term}” does not appear in Review ${i+1}`),", so its count and its TF-IDF weight are both 0."))}
+    else if(o.mode==="bow"){exp.replaceChildren(el("p",{style:"margin:0"},el("b",null,`“${term}” appears ${c} time${c>1?"s":""} in Review ${i+1}.`)," Bag of Words stores only that count, with no weighting and no word order."))}
+    else{
+      exp.replaceChildren(el("p",{style:"margin:0 0 6px"},el("b",null,`How “${term}” gets its weight in Review ${i+1}`)),
+        el("span",{class:"eq"},`count (TF) = ${c}`),
+        el("span",{class:"eq"},`IDF = log((1 + ${r.n}) / (1 + ${r.df[j]})) + 1 = ${f(r.idf[j])}    (term is in ${r.df[j]} of ${r.n} reviews)`),
+        el("span",{class:"eq"},`TF × IDF = ${c} × ${f(r.idf[j])} = ${f(r.raw[i][j])}`),
+        el("span",{class:"eq"},`row is then L2-normalized: ${f(r.raw[i][j])} / ${f(r.norm[i])} = ${f(r.tfidf[i][j])}`),
+        el("p",{class:"mini",style:"margin:8px 0 0"},"Normalizing each row to length 1 is scikit-learn's default, so weights are relative within a review."));
+    }
+    // idf bars
+    const order=r.vocab.map((t,k)=>k).sort((a,b)=>r.idf[b]-r.idf[a]||(r.vocab[a]<r.vocab[b]?-1:1));
+    const mi=Math.max(...r.idf);
+    bars.replaceChildren(el("h4",{style:"font:700 .95rem var(--sans);margin:20px 0 4px"},"IDF by term: rarer terms weigh more"),
+      el("div",{class:"bars"},order.map(k=>el("div",{class:"bar"},el("span",{class:"t"},r.vocab[k]),el("div",{class:"tr"},el("i",{style:`width:${(r.idf[k]/mi*100).toFixed(1)}%`})),el("span",{class:"n"},`${f(r.idf[k])} · in ${r.df[k]}/${r.n}`)))));
+  }
+  ta.addEventListener("input",()=>{draw()});draw();
+}
+tfLab($("#tfLab"),"TF-IDF lab","Live scikit-learn-style Bag of Words and TF-IDF",["The phone has an excellent camera","The phone battery is excellent","The camera quality is poor","Battery life is poor but the screen is excellent"],false,3);
+tfLab($("#miniTf"),"TF-IDF for the five reviews",'TfidfVectorizer(stop_words="english") over the mini-lab set',["The camera on the Acme phone is excellent.","Battery life became poor after two weeks.","Riya returned the device in Bengaluru.","The screen is bright but the speaker is weak.","Acme support replaced the battery on 12 March 2026."],true,2);
+
+/* ---------- word cloud lab ---------- */
+(function(){
+  const body=labShell($("#cloudLab"),"Word cloud lab","Same cloud, opposite meanings");
+  const id=nid("wc");
+  const a=el("input",{type:"text",id:id+"a"}),b=el("input",{type:"text",id:id+"b"});a.value="good battery";b.value="not a good battery";
+  const pal=["var(--forest)","var(--ink)","var(--moss)","var(--deep)"];
+  function cloud(txt){
+    const m=new Map();skTokenize(txt).filter(t=>!SKSTOP.has(t)).forEach(t=>m.set(t,(m.get(t)||0)+1));
+    const mx=Math.max(1,...m.values());
+    const ws=[...m].sort((x,y)=>y[1]-x[1]||(x[0]<y[0]?-1:1));
+    return el("div",{class:"cloud",role:"img","aria-label":"Word cloud: "+(ws.map(w=>w[0]).join(", ")||"empty")},ws.length?ws.map(([w,c],i)=>el("span",{style:`font-size:${(1.2+c/mx*1.8).toFixed(2)}rem;color:${pal[i%4]}`,title:c+" occurrence"+(c>1?"s":"")},w)):el("span",{class:"empty",style:"font-weight:400"},"Nothing left after stop words."));
+  }
+  const out=el("div"),verdict=el("div");
+  body.append(el("div",{class:"cloud-pair"},el("div",null,el("label",{class:"f",for:id+"a"},"Review A"),a),el("div",null,el("label",{class:"f",for:id+"b"},"Review B"),b)),out,verdict);
+  function draw(){
+    const ca=cloud(a.value),cb=cloud(b.value);
+    out.replaceChildren(el("div",{class:"cloud-pair",style:"margin-top:14px"},el("div",null,el("h4",null,"Cloud for A"),ca),el("div",null,el("h4",null,"Cloud for B"),cb)));
+    const ka=[...new Set(skTokenize(a.value).filter(t=>!SKSTOP.has(t)))].sort().join(),kb=[...new Set(skTokenize(b.value).filter(t=>!SKSTOP.has(t)))].sort().join();
+    verdict.replaceChildren(el("div",{class:"sig",style:"margin-top:14px"},ka&&ka===kb?el("div",{class:"bad"},el("span",{class:"ic","aria-hidden":"true"},"!"),el("span",null,"The two clouds contain the same words, yet the reviews say different things. Negation words such as “not” are stop words, so the context that separates them is gone.")):el("div",{class:"ok"},el("span",{class:"ic","aria-hidden":"true"},"✓"),el("span",null,"These clouds differ. Edit the reviews so they keep the same content words, and add “not” to one of them."))));
+  }
+  a.addEventListener("input",draw);b.addEventListener("input",draw);draw();
+  body.append(el("p",{class:"mini"},"Word size reflects how often a word appears after stop words are removed."));
+})();
+
+/* ---------- mini-lab ---------- */
+(function(){
+  const body=labShell($("#miniLab"),"Review explorer","What each tool says about one review");
+  const R=["The camera on the Acme phone is excellent.","Battery life became poor after two weeks.","Riya returned the device in Bengaluru.","The screen is bright but the speaker is weak.","Acme support replaced the battery on 12 March 2026."];
+  const h=t=>el("h4",{style:"font:700 .95rem var(--sans);margin:14px 0 6px"},t);
+  const host=el("div",{class:"tabs",style:"margin:14px 0 0"});body.append(host);
+  makeTabs(host,R.map((t,i)=>({label:"Review "+(i+1),render:p=>{
+    const s=S(t);
+    p.append(el("p",{style:"font-size:1.1rem;margin:14px 0 4px"},"“"+t+"”"),h("POS roles"),annotate(s,"pos"),h("Noun chunks"),annotate(s,"chunks"),h("Entities"),s.ents.length?annotate(s,"ents"):el("p",{class:"empty",style:"margin:0"},"No entities found in this review."),entTable2(s));
+  }})),"Reviews");
+  function entTable2(s){return s.ents.length?entTable(s):el("span")}
+})();
+
+/* ---------- quizzes ---------- */
+(function(){
+  const Q={
+    q1:{q:"In the sentence <code>The support team responded quickly</code>, what is the POS category of <strong>quickly</strong>?",o:["<code>NOUN</code>","<code>ADJ</code>","<code>ADV</code>","<code>VERB</code>"],c:2,e:"“Quickly” describes <em>how</em> the team responded. It modifies the verb “responded”, so it is an adverb."},
+    q2:{q:"In the sentence <code>Maya ordered the lightweight wireless keyboard</code>, which option is a noun phrase?",o:["<code>ordered quickly</code>","<code>the lightweight wireless keyboard</code>","<code>Maya ordered</code>","<code>lightweight yesterday</code>"],c:1,e:"The phrase is centered on the noun “keyboard”. “The”, “lightweight” and “wireless” modify that noun."},
+    q3:{q:"In <code>The small dog chased the ball</code>, which word is most likely the head/root of the sentence?",o:["<code>small</code>","<code>dog</code>","<code>chased</code>","<code>ball</code>"],c:2,e:"“Chased” is the main action or predicate. The subject and object are syntactically connected to it. Select it in the explorer to see its children."},
+    q4:{q:"In the sentence <code>Riya joined Acme Robotics in Bengaluru</code>, which label is most appropriate for <strong>Bengaluru</strong>?",o:["<code>PERSON</code>","<code>ORG</code>","<code>GPE</code>","<code>PRODUCT</code>"],c:2,e:"Bengaluru is a city, so it is a geopolitical entity (<code>GPE</code>) in spaCy's common English entity scheme."},
+    q5:{q:"A term appears in nearly every document in a collection. What generally happens to its IDF compared with a term appearing in only a few documents?",o:["Its IDF tends to be lower.","Its IDF becomes a sentiment score.","Its IDF always becomes zero.","Its IDF records the word order."],c:0,e:"A term found in most documents is less useful for distinguishing one document from another, so inverse document frequency downweights it. With smoothing, it need not become zero. The IDF bars in the lab show it."}
+  };
+  $$(".quiz[data-quiz]").forEach(host=>{
+    const d=Q[host.dataset.quiz],letters="ABCD";const fb=el("div",{class:"fb",role:"status"});const opts=[];
+    const body=el("div",{class:"qb"},el("p",{class:"q",html:d.q}));
+    d.o.forEach((t,i)=>{
+      const b=el("button",{type:"button",class:"opt"},el("span",{class:"mk","aria-hidden":"true"},letters[i]),el("span",{html:t}));
+      b.addEventListener("click",()=>{
+        opts.forEach((x,k)=>{x.disabled=true;if(k===d.c){x.classList.add("right");x.firstChild.textContent="✓"}});
+        if(i!==d.c){b.classList.add("wrong");b.firstChild.textContent="✕"}
+        const ok=i===d.c;
+        fb.replaceChildren(el("p",null,el("b",null,ok?"Correct. ":"Not quite. "),el("span",{html:(ok?"":"The answer is “"+d.o[d.c].replace(/<[^>]+>/g,"")+"”. ")+d.e})),
+          el("button",{class:"btn ghost",type:"button",onclick:()=>{opts.forEach((x,k)=>{x.disabled=false;x.classList.remove("right","wrong");x.firstChild.textContent=letters[k]});fb.classList.remove("show");fb.replaceChildren()}},"Try again"));
+        fb.classList.add("show");
+      });
+      opts.push(b);body.append(b);
+    });
+    body.append(fb);host.append(el("div",{class:"qh"},"Check your understanding"),body);
+  });
+})();
+
+/* ---------- copy buttons ---------- */
+$$("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{
+  const t=$("#"+b.dataset.copy).textContent;
+  try{await navigator.clipboard.writeText(t);b.textContent="Copied"}catch(e){const r=document.createRange();r.selectNodeContents($("#"+b.dataset.copy));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent="Selected, press copy"}
+  setTimeout(()=>b.textContent="Copy prompt",1800);
+}));
+})();
+
+</script>
+</body>
+</html>
